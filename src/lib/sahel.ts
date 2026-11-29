@@ -4,10 +4,12 @@ import { postJson } from "./http";
 
 export type TemplateId = "register" | "confirmed" | "reminder" | "final-warning" | "field-visit" | "visit-failed" | "support-suspended";
 
+/** The contact number shown as "قناة التواصل" / "Contact Channel" in every message that has one. */
+const SAHEL_CONTACT = "22255776";
+
 /** Values that fill the [placeholders] of a message. */
 export interface SahelParams {
   deadline?: string;
-  contact?: string;
   date?: string;
   start?: string;
   end?: string;
@@ -32,20 +34,20 @@ interface Template {
 const TEMPLATES: Record<TemplateId, Template> = {
   register: {
     describe: "Registration and self-declaration are required",
-    needs: ["deadline", "contact"],
+    needs: ["deadline"],
     bodyAr:
       "عزيزي المربي، تدعوكم الهيئة العامة لشؤون الزراعة والثروة السمكية إلى التسجيل في المنصة الإلكترونية، واستكمال البيانات المطلوبة بدقة، وتقديم الإقرار الذاتي بصحتها، وذلك في موعد أقصاه {deadline}. ويُعد استكمال التسجيل شرطاً للاستمرار في الاستفادة من برامج دعم الحيوانية التي تقدمه الهيئة. وفي حال عدم استكمال التسجيل خلال المهلة المحددة، فسيتم إيقاف صرف الدعم وفقاً للضوابط واللوائح والقرارات المعتمدة لدى الهيئة.",
     bodyEn:
       "Dear livestock breeder, the Public Authority for Agriculture Affairs and Fish Resources invites you to register on the electronic platform, complete the required information accurately, and submit the self-declaration confirming its accuracy, no later than {deadline}. Completing registration is a condition for continuing to benefit from the animal support programs provided by the Authority. If registration is not completed within the specified period, support payments will be suspended in accordance with the regulations, bylaws, and decisions approved by the Authority.",
     dataTableAr: { 
       "العنوان": "تقديم الإقرار الذاتي", 
-      "آخر موعد للتسجيل": "{deadline}", 
-      "قناة التواصل": "{contact}" 
+      "آخر موعد للتسجيل": "{deadline}",
+      "قناة التواصل": SAHEL_CONTACT
     },
-    dataTableEn: { 
-      Title: "Registration and Self-Declaration", 
-      "Registration Deadline": "{deadline}", 
-      "Contact Channel": "{contact}" 
+    dataTableEn: {
+      Title: "Registration and Self-Declaration",
+      "Registration Deadline": "{deadline}",
+      "Contact Channel": SAHEL_CONTACT
     },
     labelAr: "التسجيل الآن",
     labelEn: "Register Now"
@@ -74,7 +76,7 @@ const TEMPLATES: Record<TemplateId, Template> = {
   },
   reminder: {
     describe: "Reminder: not registered yet",
-    needs: ["deadline", "contact"],
+    needs: ["deadline"],
     bodyAr:
       "عزيزي المربي، تشير سجلات الهيئة العامة لشؤون الزراعة والثروة السمكية إلى عدم تسجيلكم في المنصة الإلكترونية حتى تاريخه. يرجى استكمال التسجيل في موعد أقصاه {deadline}. إذا كنتم قد أتممتم التسجيل قبل استلام هذا الإشعار، فيرجى تجاهل الرسالة.",
     bodyEn:
@@ -83,20 +85,20 @@ const TEMPLATES: Record<TemplateId, Template> = {
       "العنوان": "تذكير باستكمال التسجيل",
       "حالة التسجيل": "غير مكتمل",
       "آخر موعد للتسجيل": "{deadline}",
-      "قناة التواصل": "{contact}"
+      "قناة التواصل": SAHEL_CONTACT
     },
     dataTableEn: {
       Title: "Registration Reminder",
       "Registration Status": "Incomplete",
       "Registration Deadline": "{deadline}",
-      "Contact Channel": "{contact}"
+      "Contact Channel": SAHEL_CONTACT
     },
     labelAr: "استكمال التسجيل",
     labelEn: "Complete Registration"
   },
   "final-warning": {
     describe: "Final warning before support is suspended",
-    needs: ["deadline", "contact"],
+    needs: ["deadline"],
     bodyAr:
       "عزيزي المربي، هذا إنذار نهائي لعدم تسجيلكم في المنصة الإلكترونية رغم الإشعارات السابقة. يرجى التسجيل في المنصة الإلكترونية في موعد أقصاه {deadline}. وفي حال عدم استكمال التسجيل خلال المهلة المحددة، فسيتم إيقاف صرف الدعم وفقاً للضوابط واللوائح والقرارات المعتمدة لدى الهيئة. إذا كنتم قد أتممتم التسجيل قبل استلام هذا الإشعار، فيرجى تجاهل الرسالة.",
     bodyEn:
@@ -106,21 +108,21 @@ const TEMPLATES: Record<TemplateId, Template> = {
       "حالة التسجيل": "غير مكتمل",
       "الإجراء المطلوب": "استكمال التسجيل فوراً",
       "آخر موعد للتسجيل": "{deadline}",
-      "قناة التواصل": "{contact}"
+      "قناة التواصل": SAHEL_CONTACT
     },
     dataTableEn: {
       Title: "Final Warning Before Support Suspension",
       "Registration Status": "Incomplete",
       "Required Action": "Complete registration immediately",
       "Registration Deadline": "{deadline}",
-      "Contact Channel": "{contact}"
+      "Contact Channel": SAHEL_CONTACT
     },
     labelAr: "سجل الآن",
     labelEn: "Register Now"
   },
   "field-visit": {
     describe: "Field visit appointment",
-    needs: ["date", "start", "end", "updatePeriod", "contact"],
+    needs: ["date", "start", "end", "updatePeriod"],
     bodyAr:
       "عزيزي المربي، تم تحديد موعد الزيارة الميدانية للتحقق من الأعداد الفعلية للأغنام والماعز ومطابقتها مع البيانات المسجلة في المنصة الإلكترونية، وذلك يوم {date}، من الساعة {start} إلى الساعة {end}، يرجى حضور المربي أو من يمثله، وتجهيز الموقع وتمكين الفريق المختص من تنفيذ أعمال الحصر. ويمكنك تحديث البيانات في المنصة خلال مدة {updatePeriod} من تاريخ استلام هذا الإشعار.",
     bodyEn:
@@ -131,7 +133,7 @@ const TEMPLATES: Record<TemplateId, Template> = {
       "وقت البداية": "{start}",
       "وقت النهاية": "{end}",
       "مدة تحديث البيانات": "{updatePeriod}",
-      "قناة التواصل": "{contact}"
+      "قناة التواصل": SAHEL_CONTACT
     },
     dataTableEn: {
       Title: "Field Visit Appointment",
@@ -139,7 +141,7 @@ const TEMPLATES: Record<TemplateId, Template> = {
       "Start Time": "{start}",
       "End Time": "{end}",
       "Information Update Period": "{updatePeriod}",
-      "Contact Channel": "{contact}"
+      "Contact Channel": SAHEL_CONTACT
     },
     labelAr: "تحديث اللإقرار الذاتي",
     labelEn: "Update Self-Declaration"

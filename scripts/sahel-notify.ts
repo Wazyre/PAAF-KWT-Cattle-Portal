@@ -22,7 +22,7 @@ Who gets it (pick one or more):
   --registered        every citizen who has submitted a declaration
 
 Message values (fill the [placeholders] of the template):
-  --deadline "15 Dec 2026"   --contact "..."   --date "..."   --start "..."   --end "..."   --update-period "..."   --reason "..."
+  --deadline "15 Dec 2026"   --date "..."   --start "..."   --end "..."   --update-period "..."   --reason "..."
 
 Options:
   (default)           the button opens the self-declaration service in Sahel (actionType "service"; actionUrl "${SERVICE_ACTION_URL.test}" on the test service, "${SERVICE_ACTION_URL.prod}" on production)
@@ -54,7 +54,7 @@ const option = (name: string) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
-const VALUE_OPTIONS = ["--template", "--file", "--base", "--limit", "--delay", "--deadline", "--contact", "--date", "--start", "--end", "--update-period", "--reason"];
+const VALUE_OPTIONS = ["--template", "--file", "--base", "--limit", "--delay", "--deadline", "--date", "--start", "--end", "--update-period", "--reason"];
 
 if (flag("--help") || flag("-h") || args.length === 0) {
   console.log(USAGE);
@@ -66,7 +66,6 @@ if (!template || !TEMPLATE_IDS.includes(template)) fail(`--template must be one 
 
 const params: SahelParams = {
   deadline: option("--deadline"),
-  contact: option("--contact"),
   date: option("--date"),
   start: option("--start"),
   end: option("--end"),
