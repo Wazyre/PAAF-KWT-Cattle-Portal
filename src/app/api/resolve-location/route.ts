@@ -1,11 +1,11 @@
-// GET endpoint that turns a pasted location string or Maps short-link into {lat, lng}.
+// GET endpoint that turns a pasted location string or a Google/Apple Maps link (or Google short-link) into {lat, lng}.
 import { NextRequest, NextResponse } from "next/server";
 import { resolveLocation } from "@/lib/geo";
 import { authorize } from "@/lib/session";
 
-// Parses lat/lng directly, or expands a short-link first; returns 400 if missing, 422 if unresolved.
+// Parses lat/lng directly, or expands a Google short-link first; returns 400 if missing, 422 if unresolved.
 export async function GET(req: NextRequest) {
-  // Fetches Google links on the caller's behalf, so only signed-in portal users may use it.
+  // Fetches Google short links on the caller's behalf, so only signed-in portal users may use it.
   if (!(await authorize("FARMER", "SUPERVISOR", "HEAD"))) {
     return NextResponse.json({ error: "not authorised" }, { status: 401 });
   }

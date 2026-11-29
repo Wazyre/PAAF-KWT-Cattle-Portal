@@ -204,7 +204,7 @@ The farmer form can be built and hosted on another system, which then reads and 
 | `PUT /farmers/{civilId}/declaration` | Create the declaration, or replace it when one exists (201 created, 200 updated or unchanged). |
 | `GET /legal` | The legal text, word for word as the portal shows it, with its version. |
 | `GET /reference` | Animal types and gathering points with their Arabic labels, and the limits. |
-| `GET /locations/resolve?link=` | Coordinates from a pasted location or a Google Maps link, for the map pin. |
+| `GET /locations/resolve?link=` | Coordinates from a pasted location or a Google/Apple Maps link, for the map pin. |
 
 - **Keys.** Every call except the docs needs `Authorization: Bearer <key>`. Create a key on the server with `npm run api:clients -- create farmer-form` (the key is printed **once**; only a hash is stored). `list` shows each client and when it was last used, `revoke <name>` stops a key on its next request, and `rotate <name>` replaces it. Give each calling system its own name: it is written to the server log on every write and kept with each legal acceptance.
 - **The caller signs the farmer in, not this API.** Whoever holds a key can read and replace *any* farmer's declaration, so the key must stay on the other system's server (never in a web page or app), and the API must not be given CORS headers. Restrict who can reach the port at the firewall as well, and use HTTPS between the two systems.
@@ -247,7 +247,7 @@ Assigning a group in the head-investigator portal is what makes it appear in an 
 
 ## 4. End-to-end flow 
 
-1. **Farmer declares.** Sign in at `/` with civil ID `287010112345` (you land on `/farmer`). The form (`src/app/farmer/DeclarationForm.tsx`) lets you add animal-type groups, then locations per group. Use a Google Maps share link in the location field; the server expands short links and extracts lat/lng (`src/lib/geo.ts`). Submit → redirected to `/farmer/success/[id]` with a transaction number.
+1. **Farmer declares.** Sign in at `/` with civil ID `287010112345` (you land on `/farmer`). The form (`src/app/farmer/DeclarationForm.tsx`) lets you add animal-type groups, then locations per group. Use a Google or Apple Maps share link in the location field; the server expands Google short links and extracts lat/lng (`src/lib/geo.ts`). Submit → redirected to `/farmer/success/[id]` with a transaction number.
 2. **Head supervisor assigns.** Sign in as the head investigator (`280020577001`) and open `/head-supervisor`; add a supervisor if needed (`SupervisorManager`), then assign the farmer's gathering-point group (`AssignControl`) to a supervisor. Groups split into "SMALL" (≤750 head, bundled by gathering point) and "SOLO" (one farmer with >750 head).
 3. **Supervisor audits.** Sign in as the assigned investigator (for example `289050133211`). You'll land on `/supervisor` and see the assigned groups; click one to open `/supervisor/[id]`. Upload `public/sample-chip-readings.txt` as the chip file, pick a violation status, save. The server parses the chip file (`src/lib/chips.ts`), keeps only readings inside the start/end window, flags rule violations, and persists via `submitAudit`.
 4. **Print.** From the audit page, click the print link → `/supervisor/[id]/print` is a server-rendered, print-stylesheet-friendly view that the browser turns into a PDF.
@@ -283,8 +283,9 @@ src/
       AssignControl.tsx             Assign a group to a supervisor
       actions.ts                    assignGroup / addSupervisor / removeSupervisor
       [id]/page.tsx                 Read-only audit view for the head
-    api/resolve-location/route.ts   Server endpoint that expands short links
-                                    and extracts lat/lng (used by the client form)
+    api/resolve-location/route.ts   Server endpoint that expands Google short links
+                                    and extracts lat/lng from a Google or Apple Maps
+                                    link (used by the client form)
     api/v1/                         Declaration API for an outside farmer form (§3d)
     api/docs/                       Swagger UI, served from this server
   components/
@@ -300,7 +301,7 @@ src/
     identity.ts                     resolveIdentity(civilId) — swap for PACI later
     constants.ts                    Enum -> Arabic label tables, thresholds
     phone.ts                        Kuwait mobile validation (8 digits, ^[569]\d{7}$)
-    geo.ts                          parseLatLng / expandShortLink / distanceMeters
+    geo.ts                          parseLatLng (Google + Apple Maps) / expandShortLink / distanceMeters
     chips.ts                        processChipFile — parsing + windowing + flags
     proximity.ts                    findProximityHits — 5m cross-farmer check
     legal.ts                        The legal text + LEGAL_VERSION (portal and API share it)

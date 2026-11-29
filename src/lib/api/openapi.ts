@@ -43,7 +43,7 @@ same rules, keeps the previous version of a declaration when it is edited, and r
 3. **NEW:** \`GET /legal\`, show the text, let the farmer confirm it, then \`PUT /farmers/{civilId}/declaration\` with \`legal: { accepted: true, version }\`.
    **UPDATE:** \`GET /farmers/{civilId}/declaration\` to prefill the form, then \`PUT\` the whole edited declaration (no legal step, as in the portal).
 4. \`GET /reference\` has the animal types, gathering points (with Arabic labels) and limits to build the form from.
-   \`GET /locations/resolve\` turns a pasted location or Google Maps link into coordinates, for the map pin.
+   \`GET /locations/resolve\` turns a pasted location or Google/Apple Maps link into coordinates, for the map pin.
 
 ## Things to know
 
@@ -245,8 +245,8 @@ export function openApiSpec() {
         get: {
           tags: ["Form"],
           operationId: "resolveLocation",
-          summary: "Coordinates from a pasted location or Google Maps link",
-          description: "Accepts `29.1234, 47.9876` or a Google Maps link, including `maps.app.goo.gl` share links (expanded on the server). Only Google's own hosts are ever fetched.",
+          summary: "Coordinates from a pasted location or a Google/Apple Maps link",
+          description: "Accepts `29.1234, 47.9876` or a Google or Apple Maps link, including `maps.app.goo.gl` share links (expanded on the server). Only Google's own hosts are ever fetched.",
           parameters: [{ name: "link", in: "query", required: true, schema: { type: "string", maxLength: 2048 }, example: "29.1234, 47.9876" }],
           responses: {
             "200": { description: "The coordinates.", content: jsonBody(ref("ResolvedLocation"), { latitude: 29.1234, longitude: 47.9876 }) },
@@ -314,7 +314,7 @@ export function openApiSpec() {
           required: ["gatheringPoint", "locationLink", "chippedCount", "males", "numTenders"],
           properties: {
             gatheringPoint: ref("GatheringPoint"),
-            locationLink: { type: "string", maxLength: 2048, description: "What the farmer pasted: a Google Maps link or `lat, lng`." },
+            locationLink: { type: "string", maxLength: 2048, description: "What the farmer pasted: a Google or Apple Maps link, or `lat, lng`." },
             latitude: { type: "number", minimum: -90, maximum: 90, description: "Optional. Send together with `longitude`; otherwise read from `locationLink`." },
             longitude: { type: "number", minimum: -180, maximum: 180 },
             chippedCount: { type: "integer", minimum: 0, maximum: MAX_COUNT, description: "Heads carrying a chip." },

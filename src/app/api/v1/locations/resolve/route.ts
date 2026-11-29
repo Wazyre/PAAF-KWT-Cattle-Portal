@@ -1,4 +1,4 @@
-// GET /api/v1/locations/resolve?link=...: turns a pasted "lat, lng" or a Google Maps link (including share links)
+// GET /api/v1/locations/resolve?link=...: turns a pasted "lat, lng" or a Google/Apple Maps link (including Google share links)
 // into coordinates, the same helper the farmer form uses to put the pin on the map.
 import { resolveLocation } from "@/lib/geo";
 import { ApiFailure } from "@/lib/api/errors";

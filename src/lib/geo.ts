@@ -25,13 +25,17 @@ function firstMatch(s: string, re: RegExp): LatLng | null {
 }
 
 /**
- * Parse coordinates out of a pasted location string. Handles:
+ * Parse coordinates out of a pasted location string. Handles both Google Maps and Apple Maps links:
  *  - "29.123, 47.987"  (plain pair)
  *  - Google Maps "...@29.12,47.98,17z..."
  *  - ".../maps/search/29.35,+47.99" / "/place/.../" / "/dir/..." (expanded
  *    short-link form, where the separator is a URL-encoded space "+"/"%20")
- *  - "...?q=29.12,47.98" / "query=" / "ll=" / "destination=" / "daddr="
+ *  - "...?ll=29.12,47.98" (Apple Maps, and older Google links) — checked ahead of "q=" so that on an
+ *    Apple Maps link carrying both ("?ll=...&q=Place+Name"), ll wins: there q is just the pin's label, not a search
+ *  - "...?q=29.12,47.98" / "query=" / "destination=" / "daddr=" / "saddr=" / "address="
  *  - "...!3d29.12!4d47.98" (place data)
+ * A pasted "q="/"address="/"daddr="/"saddr=" value that names a place instead of coordinates (e.g. Apple Maps
+ * "?q=Brandenburg+Gate" or "?address=Pariser+Platz,+Berlin") cannot be resolved this way — same as Google Maps.
  * Returns null for un-expanded short links (maps.app.goo.gl / goo.gl) — those
  * must be expanded server-side first via expandShortLink().
  */
@@ -51,8 +55,9 @@ export function parseLatLng(input: string): LatLng | null {
   const patterns: RegExp[] = [
     /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/,
     /@(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+    /[?&]ll=(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/,
     /\/(?:search|place|dir)\/(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/,
-    /[?&](?:q|query|ll|destination|center|daddr|saddr)=(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/,
+    /[?&](?:q|query|destination|center|daddr|saddr|address)=(-?\d{1,3}\.\d+),\s*(-?\d{1,3}\.\d+)/,
     /(-?\d{1,3}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/
   ];
 
@@ -118,7 +123,7 @@ export async function expandShortLink(url: string): Promise<string | null> {
   }
 }
 
-/** Coordinates from a pasted string or a Google Maps share link (expanding a short link first); null if it cannot be resolved. */
+/** Coordinates from a pasted string or a Google/Apple Maps link (expanding a Google short link first); null if it cannot be resolved. */
 export async function resolveLocation(input: string): Promise<LatLng | null> {
   const direct = parseLatLng(input);
   if (direct) return direct;
