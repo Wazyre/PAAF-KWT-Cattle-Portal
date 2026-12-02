@@ -158,13 +158,15 @@ Both accept `--dry-run`. The head investigator can also add or remove investigat
 
   ```
   # preview, nothing is sent
-  npm run notify -- --template reminder --deadline "15 December 2026" --unregistered --dry-run
+  npm run notify -- --template reminder --deadline 10 --unregistered --dry-run
   # test service (accepts only the Sahel test civil ID 287101505009)
-  npm run notify -- --template reminder --deadline "15 December 2026" 287101505009
+  npm run notify -- --template reminder --deadline 10 287101505009
   # production: first a preview, then the same command with --yes; --limit 5 is a careful way to start
-  npm run notify -- --template reminder --deadline "15 December 2026" --unregistered --prod
-  npm run notify -- --template reminder --deadline "15 December 2026" --unregistered --prod --yes
+  npm run notify -- --template reminder --deadline 10 --unregistered --prod
+  npm run notify -- --template reminder --deadline 10 --unregistered --prod --yes
   ```
+
+  `--deadline` is a number of days from today: `--deadline 10` puts the date ten days ahead in the message, written as day, full Arabic month, year (for example `12 ديسمبر 2026`).
 
   Who gets it: civil IDs on the command line, `--file ids.txt`, `--unregistered` (citizens in the database without a declaration) or `--registered`. `--link` puts each person's signed sign-in link in the button instead of the service button (needs `ENTRY_LINK_SECRET` and `PORTAL_URL` or `--base`), `--no-link` sends a link button with an empty `actionUrl`, and `--no-button` sends no button at all. Nothing goes to the production service without both `--prod` and `--yes`. Every send is recorded in `logs\sahel-sent.csv`, and a person who already received a message is skipped on a repeat run unless you pass `--resend`; five failures in a row stop the run. Settings in `.env`: `ENTRY_LINK_SECRET`, `PORTAL_URL` (the address in the links), and optionally `SAHEL_URL_TEST`, `SAHEL_URL_PROD`, `SAHEL_AUTH_HEADER`.
 - **The Auth reply.** PACI answers `{SubmitResult, HasIdentity, Erorr, CivilID}` ("Erorr" is their spelling). When the request is submitted, `SubmitResult` holds the request id (a GUID) and `CivilID` is the civil number. `HasIdentity` false shows "no digital identity", and `SubmitResult` false shows "could not send". The server log records these values and only the first 8 characters of the id.

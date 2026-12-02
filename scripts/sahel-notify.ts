@@ -22,7 +22,8 @@ Who gets it (pick one or more):
   --registered        every citizen who has submitted a declaration
 
 Message values (fill the [placeholders] of the template):
-  --deadline "15 Dec 2026"   --date "..."   --start "..."   --end "..."   --update-period "..."   --reason "..."
+  --deadline 10   days from today; the message shows that date, e.g. "12 ديسمبر 2026"
+  --date "..."   --start "..."   --end "..."   --update-period "..."   --reason "..."
 
 Options:
   (default)           the button opens the self-declaration service in Sahel (actionType "service"; actionUrl "${SERVICE_ACTION_URL.test}" on the test service, "${SERVICE_ACTION_URL.prod}" on production)
@@ -64,8 +65,18 @@ if (flag("--help") || flag("-h") || args.length === 0) {
 const template = option("--template") as TemplateId | undefined;
 if (!template || !TEMPLATE_IDS.includes(template)) fail(`--template must be one of: ${TEMPLATE_IDS.join(", ")}.`);
 
+// --deadline is a number of days from today; the message gets the resulting date as "12 ديسمبر 2026" (day, full Arabic month, year).
+const ARABIC_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
+function deadlineFromDays(raw: string | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  if (!/^\d+$/.test(raw.trim()) || Number(raw) < 1) fail(`--deadline must be a whole number of days from today (e.g. --deadline 10), not "${raw}".`);
+  const d = new Date();
+  d.setDate(d.getDate() + Number(raw));
+  return `${d.getDate()} ${ARABIC_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
 const params: SahelParams = {
-  deadline: option("--deadline"),
+  deadline: deadlineFromDays(option("--deadline")),
   date: option("--date"),
   start: option("--start"),
   end: option("--end"),
