@@ -154,7 +154,7 @@ Both accept `--dry-run`. The head investigator can also add or remove investigat
   ```
 
   Each line prints `civilId,link`; the link goes in `actionUrl` of the notification for that person. Links do not expire; changing `ENTRY_LINK_SECRET` cancels every link issued so far. Without `ENTRY_LINK_SECRET` links are not recognised and the form is shown.
-- **Sending the notifications.** `npm run notify` builds the agreed Sahel messages, gives each one a button that opens the self-declaration service in Sahel (`actionType` `service`; `actionUrl` `1254` on the test service, `self-declaration` on production), and sends them through the Sahel service. The messages are `register`, `confirmed`, `reminder`, `final-warning`, `field-visit`, `visit-failed` and `support-suspended` (the last two have no button; run `npm run notify -- --help` for what each one needs). Examples:
+- **Sending the notifications.** `npm run notify` builds the agreed Sahel messages, gives each one a button that opens the self-declaration service in Sahel (`actionType` `service`; `actionUrl` `1254` on the test service, `802` on production), and sends them through the Sahel service. The messages are `register`, `confirmed`, `reminder`, `final-warning`, `field-visit`, `visit-failed` and `support-suspended` (the last two have no button; run `npm run notify -- --help` for what each one needs). Examples:
 
   ```
   # preview, nothing is sent

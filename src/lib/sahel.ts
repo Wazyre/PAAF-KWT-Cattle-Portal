@@ -193,7 +193,7 @@ export function missingParams(id: TemplateId, params: SahelParams): (keyof Sahel
 export type Button = { type: "service"; actionUrl: string } | { type: "link"; url: string };
 
 /** actionUrl of the service button: the Sahel service that holds the self-declaration. It differs between the test and production services. */
-export const SERVICE_ACTION_URL = { test: "1254", prod: "self-declaration" };
+export const SERVICE_ACTION_URL = { test: "1254", prod: "802" };
 
 /** A null `button`, or a message that has none, leaves actionButtonRequestList empty. */
 export function buildPayload(id: TemplateId, civilId: string, button: Button | null, params: SahelParams) {
