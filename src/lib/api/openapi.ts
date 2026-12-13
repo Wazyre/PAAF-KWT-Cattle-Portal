@@ -51,7 +51,7 @@ same rules, keeps the previous version of a declaration when it is edited, and r
   replace **any** farmer's declaration. Keep the key on your server, never in a browser or mobile app, and do not enable CORS for it.
 - **PUT replaces the whole declaration**, it does not merge. Send every animal type and location the farmer should end up with.
   The previous version is kept in the declaration history. Sending exactly what is stored changes nothing (\`result: UNCHANGED\`).
-- **The farmer's name** comes from the farmer list. A farmer loaded with only a civil ID has no name yet (`name` is `null` in `GET /farmers/{civilId}`): send `name` with the first declaration and it is stored. A name sent for a farmer who already has one is ignored. A civil ID that is not on the list gets 404 \`NOT_REGISTERED\`.
+- **The farmer's name** comes from the farmer list. A farmer loaded with only a civil ID has no name yet (\`name\` is \`null\` in \`GET /farmers/{civilId}\`): send \`name\` with the first declaration and it is stored. A name sent for a farmer who already has one is ignored. A civil ID that is not on the list gets 404 \`NOT_REGISTERED\`.
 - **Concurrency.** Every declaration has an \`ETag\`. Send \`If-None-Match: *\` to allow only a first submission, or \`If-Match: <ETag>\`
   to allow an update only if nobody changed it since you loaded it. Both are optional; failure is 412.
 - **Errors** are always \`{ "error": { "code", "message", "messageAr", "details" } }\`. \`code\` is stable, \`message\` is English for developers, and
