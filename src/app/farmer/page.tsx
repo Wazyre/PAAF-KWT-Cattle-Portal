@@ -76,7 +76,7 @@ export default async function FarmerPage() {
   const form = (
     <DeclarationForm
       civilId={identity.civilId}
-      name={identity.name}
+      name={existing?.name || identity.name}
       initialData={existing}
     />
   );

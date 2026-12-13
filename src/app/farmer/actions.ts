@@ -160,6 +160,11 @@ export async function submitDeclaration(
 
   const lowHeadCount = isLowHeadCount(totalHeads(groups));
 
+  // A farmer loaded with only a civil ID has no name yet: take the one typed in the form and keep it on the farmer list.
+  const declName = existing?.name || identity.name || String(formData.get("name") ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+  if (!declName) return { error: "يرجى إدخال الاسم." };
+  await prisma.citizen.updateMany({ where: { civilId: identity.civilId, name: null }, data: { name: declName } });
+
   if (existing) {
     await prisma.declarationRevision.create({
       data: {
@@ -207,7 +212,7 @@ export async function submitDeclaration(
     const declaration = await prisma.declaration.create({
       data: {
         civilId: identity.civilId,
-        name: identity.name,
+        name: declName,
         mobile,
         mobile2,
         lowHeadCount,

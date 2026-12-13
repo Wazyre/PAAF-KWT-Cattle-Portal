@@ -39,7 +39,7 @@ Needs only [Docker Desktop](https://www.docker.com/products/docker-desktop) on t
 That's it. The portal restarts automatically with the computer, and data is kept between restarts.
 
 - **Stop:** double-click `Stop Sheep Portal.bat`.
-- **Load the farmer list:** drag a CSV file (civil ID, name) onto `Import Farmers.bat`.
+- **Load the farmer list:** drag a CSV file (civil ID, and optionally a name) onto `Import Farmers.bat`. A farmer loaded with only a civil ID gets their name from Sahel with their first declaration.
 - **Other devices on the network:** open `http://<this-computer's-IP>:3000`.
 - **Update to a new version:** replace the project files and double-click `Start Sheep Portal.bat` again.
 
@@ -134,7 +134,7 @@ An ID in more than one table gets a chooser. An ID in none is turned away **befo
 **Before go-live, load everyone:**
 
 ```bash
-npm run import:farmers -- farmers.csv     # civilId,name
+npm run import:farmers -- farmers.csv     # civilId[,name]  (the name is optional)
 npm run import:staff   -- staff.csv       # civilId,name,role   (role: investigator | head)
 ```
 
@@ -213,7 +213,7 @@ The farmer form can be built and hosted on another system, which then reads and 
 - **A first declaration needs the legal acceptance** (`"legal": { "accepted": true, "version": "..." }`); an update does not, as in the portal. Each acceptance is stored in `LegalAcceptance` with the version, a hash of the exact text, the time and the calling client. The text lives in `src/lib/legal.ts` and the portal's own legal page reads from the same file: if you change the wording, **bump `LEGAL_VERSION`** there, and the API will refuse acceptances of the old text until the form shows the new one.
 - **Same rules as the form,** enforced on the server: Kuwait phone numbers, at least one location, males + females = chipped heads, a gathering point and coordinates for each location (read from the pasted link when not sent), and sites of the same animal type at least 100 m apart. Every problem is reported at once with the path of the field and the portal's Arabic wording, ready to show to the farmer.
 - **Safe to retry.** A `PUT` is saved in one transaction with the farmer's record locked, so two submissions at the same moment queue up instead of corrupting each other, and sending exactly what is stored changes nothing. For a stricter guard, send `If-None-Match: *` (create only) or `If-Match: <ETag>` (update only if nobody changed it since it was loaded); a failed guard is 412.
-- The farmer's **name always comes from the farmer list**, never from the request, and a civil ID that is not on the list gets 404 `NOT_REGISTERED`.
+- The farmer's **name comes from the farmer list**. A farmer loaded with a civil ID only has no name yet (`name` is `null` in `GET /farmers/{civilId}`): send `name` with the first declaration (without it, 422 `NAME_REQUIRED`) and it is stored on the declaration and on the farmer list. A name sent for a farmer who already has one is ignored. A civil ID that is not on the list gets 404 `NOT_REGISTERED`.
 - Removing a farmer with `npm run remove:people -- --with-declaration` deletes the declaration and its history but keeps the `LegalAcceptance` records, as proof of what was accepted.
 - After an update, `npm run api:clients` says so if the database client is out of date: restart the service, which regenerates it and adds the new tables.
 

@@ -1,4 +1,4 @@
-// CLI to import a farmer list (civil ID + name) into the Citizen table. Run via `npm run import:farmers -- <file.csv>`.
+// CLI to import a farmer list (civil ID, and optionally a name) into the Citizen table. Run via `npm run import:farmers -- <file.csv>`.
 import "dotenv/config";
 import { readFileSync } from "node:fs";
 import { prisma } from "../src/lib/prisma";
@@ -7,8 +7,9 @@ import { parseCsv } from "../src/lib/csv";
 const USAGE = `
 Usage: npm run import:farmers -- <file.csv> [--dry-run] [--skip-invalid]
 
-The CSV needs a civil ID (12 digits) and a name per row. A header row is optional;
-without one, the columns are taken as: civilId,name. Comma, semicolon and tab
+The CSV needs a civil ID (12 digits) per row; the name is optional (Sahel sends it with
+the farmer's first declaration). A header row is optional; without one, the columns are
+taken as: civilId,name. Comma, semicolon and tab
 separated files are all accepted. Arabic-Indic digits are converted.
 
   --dry-run       Validate and report, but write nothing
@@ -74,8 +75,6 @@ async function main() {
     const name = clean(r[nameCol] ?? "").replace(/\s+/g, " ");
     if (!/^\d{12}$/.test(civilId)) {
       invalid.push(`line ${line}: civil ID must be 12 digits ("${civilId}")`);
-    } else if (!name) {
-      invalid.push(`line ${line}: missing name for ${civilId}`);
     } else if (valid.has(civilId)) {
       duplicates++;
     } else {
@@ -107,7 +106,7 @@ async function main() {
   if (!dryRun) {
     for (let i = 0; i < fresh.length; i += 1000) {
       await prisma.citizen.createMany({
-        data: fresh.slice(i, i + 1000).map(([civilId, name]) => ({ civilId, name })),
+        data: fresh.slice(i, i + 1000).map(([civilId, name]) => ({ civilId, name: name || null })),
         skipDuplicates: true
       });
     }

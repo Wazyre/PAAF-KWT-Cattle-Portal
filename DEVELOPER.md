@@ -123,7 +123,7 @@ Defined in `prisma/schema.prisma`. PostgreSQL provider; the Prisma client is gen
 
 ### Entities
 
-**Citizen**: seeded national-ID lookup used by `resolveIdentity`.
+**Citizen**: seeded national-ID lookup used by `resolveIdentity`. `name` is nullable: a farmer can be loaded with the civil ID alone, and the name is filled in from the first declaration (the API's `name` field, or the portal form when none is on file); until then `resolveIdentity` returns `""`.
 
 | Field    | Type   | Notes                 |
 | -------- | ------ | --------------------- |
@@ -504,7 +504,7 @@ npm run access -- updates remove 287010112345
 
 **Import farmers** — `npm run import:farmers -- <file.csv> [--dry-run] [--skip-invalid]`
 
-Loads a farmer list into the `Citizen` table (the identity lookup, so imported farmers are also the only ones who can register). CSV columns: 12-digit civil ID and name; header row optional (without one the order is `civilId,name`); comma, semicolon or tab separated; Arabic-Indic digits are converted. Existing civil IDs are left unchanged. Any invalid row aborts the whole import unless `--skip-invalid` is passed. Imported farmers have no `Declaration` until they declare.
+Loads a farmer list into the `Citizen` table (the identity lookup, so imported farmers are also the only ones who can register). CSV columns: 12-digit civil ID and an optional name; header row optional (without one the order is `civilId,name`); comma, semicolon or tab separated; Arabic-Indic digits are converted. Existing civil IDs are left unchanged. Any invalid row aborts the whole import unless `--skip-invalid` is passed. Imported farmers have no `Declaration` until they declare.
 
 **Export** — `npm run export -- <macro|all|list> [--dir <folder>]` (default folder `./exports`, git-ignored), or the buttons on the head-supervisor dashboard (`/api/export/<macro>`). Both use `src/lib/exports.ts`, so they always match.
 

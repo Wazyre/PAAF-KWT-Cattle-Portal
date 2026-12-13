@@ -132,9 +132,11 @@ export default function DeclarationForm({
   const resolveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const resolveAborts = useRef<Record<string, AbortController>>({});
 
-  function validateAll(mobile: string, mobile2: string): { fieldErrors: Record<string, string>; formErrors: string[] } {
+  function validateAll(mobile: string, mobile2: string, typedName: string): { fieldErrors: Record<string, string>; formErrors: string[] } {
     const fieldErrs: Record<string, string> = {};
     const formErrs: string[] = [];
+
+    if (!name && !typedName.trim()) fieldErrs.name = "يرجى إدخال الاسم.";
 
     if (!mobile.trim()) fieldErrs.mobile = "يرجى إدخال رقم الهاتف الشخصي.";
     else if (!isValidKuwaitMobile(mobile)) fieldErrs.mobile = KUWAIT_MOBILE_ERROR;
@@ -196,7 +198,7 @@ export default function DeclarationForm({
   async function action(fd: FormData) {
     const mobile = String(fd.get("mobile") ?? "");
     const mobile2 = String(fd.get("mobile2") ?? "");
-    const { fieldErrors: fieldErrs, formErrors: formErrs } = validateAll(mobile, mobile2);
+    const { fieldErrors: fieldErrs, formErrors: formErrs } = validateAll(mobile, mobile2, String(fd.get("name") ?? ""));
     setFieldErrors(fieldErrs);
     setFormErrors(formErrs);
     setServerError("");
@@ -310,7 +312,7 @@ export default function DeclarationForm({
   return (
     <form action={action} noValidate className="space-y-5">
       <input type="hidden" name="civilId" value={civilId} />
-      <input type="hidden" name="name" value={name} />
+      {name && <input type="hidden" name="name" value={name} />}
       <input type="hidden" name="payload" value={payload} />
 
       {(formErrors.length > 0 || serverError) && (
@@ -331,8 +333,15 @@ export default function DeclarationForm({
         <h2 className="text-lg font-bold text-gov-dark">بيانات المُقرّ</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
-            <label className="field-label">الاسم</label>
-            <input className="field-input" value={name} readOnly />
+            <label className="field-label" htmlFor="name">الاسم</label>
+            {name ? (
+              <input className="field-input" value={name} readOnly />
+            ) : (
+              <>
+                <input id="name" name="name" className="field-input" placeholder="الاسم الكامل" maxLength={200} />
+                {fieldErrors.name && <p className="mt-1 text-sm text-red-600">{fieldErrors.name}</p>}
+              </>
+            )}
           </div>
           <div>
             <label className="field-label">الرقم المدني</label>

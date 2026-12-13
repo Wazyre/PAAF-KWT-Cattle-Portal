@@ -27,6 +27,7 @@ import type { ApiClientIdentity } from "./auth";
 export const MAX_LOCATIONS_PER_ANIMAL_TYPE = 50;
 export const MAX_COUNT = 10_000_000;
 const MAX_LINK_LENGTH = 2048;
+const MAX_NAME_LENGTH = 200;
 
 const GP = new Set<string>(GATHERING_POINTS.map((g) => g.value));
 const AT = new Set<string>(ANIMAL_TYPES.map((a) => a.value));
@@ -51,6 +52,8 @@ export interface GroupData {
 }
 
 export interface DeclarationData {
+  /** The farmer's full name, if the request carries one (Sahel sends it for farmers loaded with a civil ID only). */
+  name: string | null;
   mobile: string;
   mobile2: string | null;
   groups: GroupData[];
@@ -220,6 +223,16 @@ export async function parseDeclaration(body: unknown): Promise<DeclarationData> 
   const issues: ApiIssue[] = [];
   const bad = (path: string, code: string, message: string) => issues.push({ path, code, message });
 
+  // the farmer's name (optional: it is needed only when the farmer list has none for this civil ID)
+  let name: string | null = null;
+  if (body.name !== undefined && body.name !== null && body.name !== "") {
+    if (typeof body.name !== "string" || !body.name.trim() || body.name.length > MAX_NAME_LENGTH) {
+      bad("name", "INVALID_NAME", "الاسم غير صحيح.");
+    } else {
+      name = body.name.replace(/\s+/g, " ").trim();
+    }
+  }
+
   // phone numbers
   let mobile = "";
   if (typeof body.mobile !== "string" || !body.mobile.trim()) {
@@ -381,7 +394,7 @@ export async function parseDeclaration(body: unknown): Promise<DeclarationData> 
   }
 
   groups.sort((a, b) => AT_ORDER.indexOf(a.animalType) - AT_ORDER.indexOf(b.animalType));
-  return { mobile, mobile2, groups, legalVersion };
+  return { name, mobile, mobile2, groups, legalVersion };
 }
 
 // ---------- saving ----------
@@ -464,11 +477,22 @@ async function saveOnce({ identity, data, client, mode, ifMatch, ifNoneMatch }: 
       }
     }
 
+    // A farmer loaded with only a civil ID has no name until now: the declaration's own name is used and kept on the farmer list.
+    const name = existing?.name || identity.name || data.name;
+    if (!name) {
+      throw new ApiFailure(
+        422,
+        "NAME_REQUIRED",
+        'This farmer has no name on file yet: send "name" with the first declaration.',
+        "يرجى إرسال اسم المُقِرّ مع الإقرار."
+      );
+    }
+
     let kind: SaveKind;
     let id: number;
     if (!existing) {
       const created = await tx.declaration.create({
-        data: { civilId, name: identity.name, mobile: data.mobile, mobile2: data.mobile2, lowHeadCount, animalGroups: { create: groupsCreate } }
+        data: { civilId, name, mobile: data.mobile, mobile2: data.mobile2, lowHeadCount, animalGroups: { create: groupsCreate } }
       });
       kind = "CREATED";
       id = created.id;
@@ -507,6 +531,8 @@ async function saveOnce({ identity, data, client, mode, ifMatch, ifNoneMatch }: 
       kind = "UPDATED";
       id = existing.id;
     }
+
+    await tx.citizen.updateMany({ where: { civilId, name: null }, data: { name } });
 
     // Keep the proof of acceptance (once per version).
     if (data.legalVersion !== null) {

@@ -14,7 +14,7 @@ export const GET = withApi<{ civilId: string }>(async (_req, params) => {
   return jsonResponse(
     {
       civilId: identity.civilId,
-      name: identity.name,
+      name: identity.name || null,
       mode: status.mode,
       allowed: status.allowed,
       blockedReason: status.blockedReason,

@@ -11,7 +11,8 @@ datasource db {
 /// by replacing the lookup in src/lib/identity.ts only.
 model Citizen {
   civilId String @id
-  name    String
+  /// Null until known: a farmer can be loaded with the civil ID alone; the name arrives with their first declaration (Sahel sends it).
+  name    String?
 }
 
 /// Runtime on/off switch per farmer-portal feature, managed with `npm run access`.

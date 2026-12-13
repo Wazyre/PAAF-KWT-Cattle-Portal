@@ -114,7 +114,7 @@ function declarationSummary(decls: Decl[]): ExportTable {
 }
 
 async function notDeclared(): Promise<ExportTable> {
-  const rows = await prisma.$queryRaw<{ civilId: string; name: string }[]>`
+  const rows = await prisma.$queryRaw<{ civilId: string; name: string | null }[]>`
     SELECT c."civilId", c."name"
     FROM "Citizen" c
     LEFT JOIN "Declaration" d ON d."civilId" = c."civilId"
@@ -122,7 +122,7 @@ async function notDeclared(): Promise<ExportTable> {
     ORDER BY c."name", c."civilId"`;
   return {
     headers: ["الاسم", "الرقم المدني"],
-    rows: rows.map((r) => [r.name, r.civilId])
+    rows: rows.map((r) => [r.name ?? "", r.civilId])
   };
 }
 
@@ -324,12 +324,12 @@ async function allFarmers(): Promise<ExportTable> {
     ],
     rows: citizens.map((c) => {
       const d = byCivilId.get(c.civilId);
-      if (!d) return [c.name, c.civilId, "لم يُقرّ", "", "", "", "", ""];
+      if (!d) return [c.name ?? "", c.civilId, "لم يُقرّ", "", "", "", "", ""];
       const p = auditProgress(d);
       const status =
         p.audited === 0 ? "لم يُدقّق" : p.audited === p.total ? "مكتمل" : "جزئي";
       return [
-        c.name,
+        c.name ?? "",
         c.civilId,
         "أقرّ",
         d.id,

@@ -27,5 +27,5 @@ export async function rolesFor(
   if (supervisor) roles.push("SUPERVISOR");
   if (farmer) roles.push("FARMER");
   if (roles.length === 0) return null;
-  return { roles, name: (head ?? supervisor ?? farmer)!.name, superuser: false };
+  return { roles, name: (head ?? supervisor ?? farmer)!.name ?? "", superuser: false };
 }
