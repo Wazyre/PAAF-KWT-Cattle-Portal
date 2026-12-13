@@ -59,6 +59,8 @@ model DeclarationRevision {
   revisedAt     DateTime @default(now())
   mobile        String
   locations     Json
+  /// What the resubmission changed compared with this snapshot (see src/lib/revision-diff.ts). Null on older revisions.
+  changes       Json?
 
   declaration Declaration @relation(fields: [declarationId], references: [id], onDelete: Cascade)
 

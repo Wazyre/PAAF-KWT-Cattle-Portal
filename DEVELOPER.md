@@ -144,7 +144,7 @@ Defined in `prisma/schema.prisma`. PostgreSQL provider; the Prisma client is gen
 
 Relations: `animalGroups` (1..n), `audit` (0..1), `revisions` (1..n), `soloAssignments` (1..n).
 
-**DeclarationRevision**: snapshot taken before overwriting an existing declaration. Stores prior `mobile` and the previous animal-groups/locations as a JSON blob.
+**DeclarationRevision**: snapshot taken before overwriting an existing declaration. Stores prior `mobile` and the previous animal-groups/locations as a JSON blob. `changes` (JSON, nullable) holds what the resubmission changed relative to that snapshot (phone numbers, and per animal type the sites added, removed or edited; see `src/lib/revision-diff.ts`); it is null on revisions made before it existed.
 
 **AnimalGroup**: one (declaration, animalType) tuple. Cascades on declaration delete.
 

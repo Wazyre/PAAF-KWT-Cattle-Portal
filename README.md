@@ -360,7 +360,7 @@ Declaration (1) ──── (many) AnimalGroup ──── (many) FarmLocation
    Audit (0..1) ──── (many) AuditAnimalResult ──── (many) ChipReading
 ```
 
-- `Declaration` is keyed by civil ID (unique). Edits create a `DeclarationRevision` snapshot before overwriting.
+- `Declaration` is keyed by civil ID (unique). Edits create a `DeclarationRevision` snapshot before overwriting. Sahel makes the farmer retype everything on every update, so the same civil ID arrives repeatedly: the API (`PUT /api/v1/farmers/{civilId}/declaration`) recognises it, ignores a submission identical to the stored one, and otherwise stores the previous version together with a diff of what changed in `DeclarationRevision.changes` (shown in the supervisor audit page). Existing databases need `npm run db:push` for the new column.
 - `AuditAnimalResult` is unique per `(audit, animalType, siteIndex)` — that's how the supervisor records one verdict per "this farmer's camels at site #2".
 - `ChipReading` has four independent flags: `flaggedSymbol`, `flaggedProximity`, `flaggedMultipleChips`, `flaggedDoesntBelong`. The first two come from the file parser (`src/lib/chips.ts`); the last two are toggled by the supervisor in `ChipFlagsTable`.
 - `Assignment.groupKey` is a synthetic uniqueness key — `${animalType}_${gatheringPoint}_SMALL` or `..._SOLO_${declarationId}` — so upserts and re-assignments are idempotent.

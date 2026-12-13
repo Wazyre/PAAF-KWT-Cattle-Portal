@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { mayAudit } from "@/lib/assignments";
 import { findProximityHits } from "@/lib/proximity";
+import type { DeclarationChanges } from "@/lib/revision-diff";
 import DeclarationView from "@/components/DeclarationView";
 import { IconCheckCircle, IconAlertTriangle } from "@/components/icons";
 import { GATHERING_POINTS, ANIMAL_TYPES, animalTypeLabel } from "@/lib/constants";
@@ -24,6 +25,42 @@ function atLabel(value: string): string {
 // Format a Date as "YYYY-MM-DD HH:mm:ss" using its ISO representation.
 function fmtDate(d: Date): string {
   return new Date(d).toISOString().replace("T", " ").slice(0, 19);
+}
+
+const FIELD_LABELS: Record<string, string> = {
+  gatheringPoint: "نقطة التجمّع",
+  latitude: "خط العرض",
+  longitude: "خط الطول",
+  locationLink: "رابط الموقع",
+  chippedCount: "مُرقّم",
+  males: "ذكور",
+  females: "إناث",
+  numTenders: "عمال/رعاة"
+};
+
+// One Arabic line per difference stored in DeclarationRevision.changes (old value ← new value). Empty for revisions made before it was recorded.
+function describeChanges(changes: DeclarationChanges | null): string[] {
+  if (!changes) return [];
+  const show = (field: string, v: unknown) => (field === "gatheringPoint" ? gpLabel(String(v)) : v === null || v === "" ? "—" : String(v));
+  const lines: string[] = [];
+  if (changes.mobile) lines.push(`الهاتف: ${changes.mobile.to} ← ${changes.mobile.from}`);
+  if (changes.mobile2) lines.push(`الهاتف الثاني: ${changes.mobile2.to ?? "—"} ← ${changes.mobile2.from ?? "—"}`);
+  for (const g of changes.groups ?? []) {
+    const type = atLabel(g.animalType);
+    if (g.status === "added") lines.push(`${type}: تمت إضافة النوع (${g.locations.length} موقع)`);
+    else if (g.status === "removed") lines.push(`${type}: تمت إزالة النوع (${g.locations.length} موقع)`);
+    else {
+      for (const l of g.locations) {
+        if (l.status === "added") lines.push(`${type}: موقع جديد ${l.to.latitude.toFixed(6)}, ${l.to.longitude.toFixed(6)} (${l.to.chippedCount} حيوان)`);
+        else if (l.status === "removed") lines.push(`${type}: تمت إزالة الموقع ${l.from.latitude.toFixed(6)}, ${l.from.longitude.toFixed(6)} (${l.from.chippedCount} حيوان)`);
+        else {
+          const fields = Object.entries(l.fields).map(([f, c]) => `${FIELD_LABELS[f] ?? f}: ${show(f, c.to)} ← ${show(f, c.from)}`);
+          lines.push(`${type} / ${l.at.latitude.toFixed(6)}, ${l.at.longitude.toFixed(6)} — ${fields.join("، ")}`);
+        }
+      }
+    }
+  }
+  return lines;
 }
 
 interface AnimalGroupSnapshot {
@@ -384,6 +421,7 @@ export default async function AuditPageContent({
                 0
               );
               const totalLocs = groups.reduce((sum, g) => sum + g.locations.length, 0);
+              const changeLines = describeChanges(rev.changes as unknown as DeclarationChanges | null);
               return (
                 <details
                   key={rev.id}
@@ -395,6 +433,16 @@ export default async function AuditPageContent({
                     هاتف: {rev.mobile} — {totalLocs} موقع / {totalAnimals} حيوان
                   </summary>
                   <div className="border-t border-gray-200 px-4 pb-4 pt-3 space-y-3">
+                    {changeLines.length > 0 && (
+                      <div className="rounded-md bg-amber-50 px-3 py-2 text-xs text-gray-700">
+                        <div className="mb-1 font-semibold text-gov-dark">ما تغيّر في هذا التعديل (القيمة الجديدة ← القيمة في هذه النسخة)</div>
+                        <ul className="list-disc space-y-0.5 pr-4">
+                          {changeLines.map((line, i) => (
+                            <li key={i}>{line}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                     {groups.map((grp, gi) => (
                       <div key={gi} className="space-y-2">
                         <div className="text-sm font-semibold text-gov-dark">

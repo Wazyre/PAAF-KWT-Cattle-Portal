@@ -14,6 +14,8 @@ import {
 import { isValidKuwaitMobile, KUWAIT_MOBILE_ERROR } from "@/lib/phone";
 import { GATHERING_POINTS, ANIMAL_TYPES } from "@/lib/constants";
 import { isLowHeadCount, totalHeads } from "@/lib/heads";
+import { diffDeclarations } from "@/lib/revision-diff";
+import type { Prisma } from "@/generated/prisma/client";
 
 export interface DeclarationState {
   error?: string;
@@ -161,6 +163,10 @@ export async function submitDeclaration(
       data: {
         declarationId: existing.id,
         mobile: existing.mobile,
+        changes: diffDeclarations(
+          { mobile: existing.mobile, mobile2: existing.mobile2, groups: existing.animalGroups },
+          { mobile, mobile2, groups }
+        ) as unknown as Prisma.InputJsonValue,
         locations: existing.animalGroups.map((g) => ({
           animalType: g.animalType,
           locations: g.locations.map((l) => ({

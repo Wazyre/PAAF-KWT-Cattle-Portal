@@ -10,6 +10,8 @@ import { isValidKuwaitMobile, normalizeKuwaitMobile, KUWAIT_MOBILE_ERROR } from 
 import { ANIMAL_TYPES, GATHERING_POINTS, MIN_SITE_DISTANCE_METERS, animalTypeLabel } from "../constants";
 import { distanceMeters, resolveLocation } from "../geo";
 import { isLowHeadCount, totalHeads } from "../heads";
+import { diffDeclarations } from "../revision-diff";
+import type { Prisma } from "@/generated/prisma/client";
 import {
   LEGAL_CONFIRMATION,
   LEGAL_HEADING,
@@ -475,6 +477,10 @@ async function saveOnce({ identity, data, client, mode, ifMatch, ifNoneMatch }: 
         data: {
           declarationId: existing.id,
           mobile: existing.mobile,
+          changes: diffDeclarations(
+            { mobile: existing.mobile, mobile2: existing.mobile2, groups: rowGroups(existing) },
+            { mobile: data.mobile, mobile2: data.mobile2, groups: data.groups }
+          ) as unknown as Prisma.InputJsonValue,
           locations: existing.animalGroups.map((g) => ({
             animalType: g.animalType,
             locations: g.locations.map((l) => ({
