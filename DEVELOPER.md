@@ -481,6 +481,7 @@ Scripts from `package.json`:
 | `npm run import:farmers` | `tsx scripts/import-farmers.ts` | Import a farmer CSV into `Citizen`.       |
 | `npm run export`    | `tsx scripts/export.ts`          | Write CSV exports (see below).                |
 | `npm run db:backfill-flags` | `tsx scripts/backfill-flags.ts` | Recompute `Declaration.lowHeadCount`.   |
+| `npm run db:clear-cow-proximity` | `tsx scripts/clear-cow-proximity.ts` | Clear the 5-second flag on cow readings saved before cows were exempt (`--dry-run` counts only). |
 
 ### Feature switches (`npm run access`)
 

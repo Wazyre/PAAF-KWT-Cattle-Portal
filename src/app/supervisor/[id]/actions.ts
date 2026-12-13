@@ -187,7 +187,8 @@ export async function submitAudit(
   for (const p of payloads) {
     if (p.chipContent === null) continue;
     const key = `${p.animalType}_${p.siteIndex}`;
-    const result = processChipFile(p.chipContent);
+    // Cows have no minimum time between chip readings, so nothing is flagged for it.
+    const result = processChipFile(p.chipContent, undefined, undefined, { skipProximity: p.animalType === "COWS" });
     const siteLabel = `${animalTypeLabel(p.animalType)} — الموقع ${p.siteIndex + 1}`;
 
     if (result.parsedCount === 0) {

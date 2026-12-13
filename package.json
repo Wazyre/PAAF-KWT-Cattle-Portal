@@ -23,7 +23,8 @@
     "reset:declaration": "tsx scripts/reset-declarations.ts",
     "loadtest:seed": "tsx scripts/loadtest-seed.ts",
     "export": "tsx scripts/export.ts",
-    "db:backfill-flags": "tsx scripts/backfill-flags.ts"
+    "db:backfill-flags": "tsx scripts/backfill-flags.ts",
+    "db:clear-cow-proximity": "tsx scripts/clear-cow-proximity.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",

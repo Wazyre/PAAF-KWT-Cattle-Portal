@@ -133,7 +133,8 @@ export default function AuditForm({
     }
     const texts = await Promise.all(Array.from(files).map(f => f.text()));
     const merged = texts.join("\n");
-    const result = processChipFile(merged);
+    // The key is "<animal type>_<site>"; cows have no minimum time between chip readings.
+    const result = processChipFile(merged, undefined, undefined, { skipProximity: key.startsWith("COWS_") });
     setChipPreviews(prev => ({
       ...prev,
       [key]: { readings: result.kept, invalidLineCount: result.invalidLines.length, fileCount: files.length }

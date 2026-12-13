@@ -52,12 +52,13 @@ const SYMBOL_RE = /[^0-9A-Za-z]/;
  * Parse the uploaded chip-reading file and apply the audit rules:
  *  - if startMs/endMs are provided, keep only readings within that window
  *  - flag a reading whose chip number contains a symbol/star
- *  - flag two readings whose times are <= PROXIMITY_SECONDS apart
+ *  - flag two readings whose times are <= PROXIMITY_SECONDS apart (not for cows: skipProximity)
  */
 export function processChipFile(
   content: string,
   startMs?: number,
-  endMs?: number
+  endMs?: number,
+  options: { skipProximity?: boolean } = {}
 ): ProcessResult {
   const lines = content.split(/\r?\n/);
   const all: ParsedReading[] = [];
@@ -98,7 +99,7 @@ export function processChipFile(
 
   inWindow.sort((a, b) => a.ms - b.ms);
   const thresholdMs = PROXIMITY_SECONDS * 1000;
-  for (let i = 1; i < inWindow.length; i++) {
+  for (let i = 1; !options.skipProximity && i < inWindow.length; i++) {
     if (inWindow[i].ms - inWindow[i - 1].ms <= thresholdMs) {
       inWindow[i].flaggedProximity = true;
       inWindow[i - 1].flaggedProximity = true;
