@@ -47,6 +47,12 @@ model Declaration {
   /// True when total declared heads (sum of chippedCount) < LOW_HEAD_THRESHOLD. Maintained on submit.
   lowHeadCount Boolean @default(false)
 
+  /// Set when an investigator closes the declaration early (before every site is audited); closeComment says why and is mandatory.
+  /// A closed declaration takes no more audit data until the head investigator reopens it.
+  closedAt         DateTime?
+  closedByCivilId  String?
+  closeComment     String?
+
   animalGroups    AnimalGroup[]
   audit           Audit?
   revisions       DeclarationRevision[]

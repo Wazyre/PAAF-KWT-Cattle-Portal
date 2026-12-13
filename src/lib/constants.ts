@@ -68,3 +68,9 @@ export const HEAD_THRESHOLD = 750;
 
 // Minimum distance between two locations declared by the same farmer for the same animal type.
 export const MIN_SITE_DISTANCE_METERS = 100;
+
+// Males allowed per animal type of a declaration: at most this share of the declared heads ...
+export const MALE_RATIO_LIMIT = 0.05;
+// ... except that up to this many heads (per animal type) the limit is a flat number of males instead of a share.
+export const SMALL_HERD_HEADS = 100;
+export const SMALL_HERD_MAX_MALES = 5;

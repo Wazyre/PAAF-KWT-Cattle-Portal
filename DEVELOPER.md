@@ -146,6 +146,10 @@ Relations: `animalGroups` (1..n), `audit` (0..1), `revisions` (1..n), `soloAssig
 
 **DeclarationRevision**: snapshot taken before overwriting an existing declaration. Stores prior `mobile` and the previous animal-groups/locations as a JSON blob. `changes` (JSON, nullable) holds what the resubmission changed relative to that snapshot (phone numbers, and per animal type the sites added, removed or edited; see `src/lib/revision-diff.ts`); it is null on revisions made before it existed.
 
+**Closing early:** `Declaration.closedAt`, `closedByCivilId` and `closeComment` are set by `closeDeclaration` (investigators and head investigators; the comment is mandatory). A closed declaration refuses new audit data (`submitAudit`) until the head investigator reopens it (`reopenDeclaration`, which clears the three fields). The investigator list shows a "مغلقة" badge.
+
+**Numbers and the male limit:** `src/lib/digits.ts` turns Arabic-Indic and Persian digits (and ٫ ،) into ordinary ones, used by the farmer form, its server action, the API and phone/coordinate parsing, so the database only ever holds plain digits. The audit page warns when an animal type has more males than 5% of its heads, except that up to 100 heads the limit is 5 males (`maxAllowedMales` in `src/lib/heads.ts`).
+
 **AnimalGroup**: one (declaration, animalType) tuple. Cascades on declaration delete.
 
 **FarmLocation**: one site within an animal group.

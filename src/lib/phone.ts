@@ -1,10 +1,12 @@
 // Kuwait phone validation and normalization (strips country code, enforces 8-digit 2/5/6/9 prefix).
 // Kuwait numbers: 8 digits beginning with 2 (landline), 5, 6, or 9 (mobile).
+import { toAsciiDigits } from "./digits";
+
 export const KUWAIT_MOBILE_RE = /^[2569]\d{7}$/;
 
 /** Strip spaces/dashes and an optional Kuwait country code (965 / 00965). */
 export function normalizeKuwaitMobile(input: string): string {
-  let d = (input ?? "").replace(/\D/g, "");
+  let d = toAsciiDigits(input ?? "").replace(/\D/g, "");
   if (d.startsWith("00965")) d = d.slice(5);
   else if (d.length === 11 && d.startsWith("965")) d = d.slice(3);
   return d;

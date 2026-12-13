@@ -8,6 +8,7 @@ import { IconAlertTriangle } from "@/components/icons";
 import { isValidKuwaitMobile, KUWAIT_MOBILE_ERROR } from "@/lib/phone";
 import { submitDeclaration } from "./actions";
 import { distanceMeters } from "@/lib/geo";
+import { parseWholeNumber, toAsciiDigits } from "@/lib/digits";
 
 interface InitialLocation {
   gatheringPoint: string;
@@ -107,11 +108,9 @@ function initSections(initialData?: InitialData | null): AnimalTypeSection[] {
   });
 }
 
+// Whole number typed with Arabic or ordinary digits; null when empty, NaN when invalid.
 function intStr(v: string): number | null {
-  const s = v.trim();
-  if (s === "") return null;
-  const n = Number(s);
-  return Number.isInteger(n) && n >= 0 ? n : NaN;
+  return parseWholeNumber(v);
 }
 
 export default function DeclarationForm({
@@ -349,6 +348,7 @@ export default function DeclarationForm({
               id="mobile"
               name="mobile"
               inputMode="numeric"
+              onChange={(e) => { e.target.value = toAsciiDigits(e.target.value); }}
               className="field-input"
               placeholder="مثال: 9XXXXXXX"
               defaultValue={initialData?.mobile ?? ""}
@@ -365,6 +365,7 @@ export default function DeclarationForm({
               id="mobile2"
               name="mobile2"
               inputMode="numeric"
+              onChange={(e) => { e.target.value = toAsciiDigits(e.target.value); }}
               className="field-input"
               placeholder="مثال: 9XXXXXXX"
               defaultValue={initialData?.mobile2 ?? ""}
@@ -431,12 +432,12 @@ export default function DeclarationForm({
                       عدد رؤوس {at.label} المُرقّمة (تحمل شريحة)
                     </label>
                     <input
-                      type="number"
-                      min={0}
+                      type="text"
+                      inputMode="numeric"
                       className="field-input"
                       value={loc.chippedCount}
                       onChange={(e) =>
-                        update((d) => { d[ai].locations[li].chippedCount = e.target.value; })
+                        update((d) => { d[ai].locations[li].chippedCount = toAsciiDigits(e.target.value); })
                       }
                     />
                     {fieldErrors[`chipped_${ai}_${li}`] && (
@@ -446,12 +447,12 @@ export default function DeclarationForm({
                   <div>
                     <label className="field-label">عدد الذكور</label>
                     <input
-                      type="number"
-                      min={0}
+                      type="text"
+                      inputMode="numeric"
                       className="field-input"
                       value={loc.males}
                       onChange={(e) =>
-                        update((d) => { d[ai].locations[li].males = e.target.value; })
+                        update((d) => { d[ai].locations[li].males = toAsciiDigits(e.target.value); })
                       }
                     />
                     {loc.males !== "" && loc.chippedCount !== "" && (() => {
@@ -471,12 +472,12 @@ export default function DeclarationForm({
                   <div className="sm:col-span-2">
                     <label className="field-label">عدد الرعاة المسجلين على إقامة المربي</label>
                     <input
-                      type="number"
-                      min={0}
+                      type="text"
+                      inputMode="numeric"
                       className="field-input"
                       value={loc.numTenders}
                       onChange={(e) =>
-                        update((d) => { d[ai].locations[li].numTenders = e.target.value; })
+                        update((d) => { d[ai].locations[li].numTenders = toAsciiDigits(e.target.value); })
                       }
                     />
                     {fieldErrors[`tenders_${ai}_${li}`] && (
@@ -493,7 +494,7 @@ export default function DeclarationForm({
                     className="field-input"
                     placeholder="https://maps.app.goo.gl/…  أو  29.1234, 47.9876"
                     value={loc.locationLink}
-                    onChange={(e) => onLocationLinkChange(ai, li, e.target.value)}
+                    onChange={(e) => onLocationLinkChange(ai, li, toAsciiDigits(e.target.value))}
                   />
                   <p className="mt-1 text-sm text-gray-500">
                     يجب أن يكون الموقع المُدخَل ضمن نطاق 5 أمتار من الموقع الفعلي.

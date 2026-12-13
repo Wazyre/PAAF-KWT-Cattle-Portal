@@ -70,6 +70,23 @@ export async function setAuditApproval(formData: FormData): Promise<void> {
   revalidatePath("/head-supervisor");
 }
 
+// Reopens a declaration that was closed early, so its audit can continue. The earlier closing comment is cleared.
+export async function reopenDeclaration(formData: FormData): Promise<void> {
+  await requireRole("HEAD");
+  const declarationId = Number(formData.get("declarationId"));
+  if (!Number.isInteger(declarationId)) return;
+
+  await prisma.declaration.updateMany({
+    where: { id: declarationId },
+    data: { closedAt: null, closedByCivilId: null, closeComment: null }
+  });
+
+  revalidatePath(`/head-supervisor/${declarationId}`);
+  revalidatePath(`/supervisor/${declarationId}`);
+  revalidatePath("/head-supervisor");
+  revalidatePath("/supervisor");
+}
+
 // Add a new supervisor by Civil ID and name, or update the name if the Civil ID already exists.
 export async function addSupervisor(
   _prev: ActionState,

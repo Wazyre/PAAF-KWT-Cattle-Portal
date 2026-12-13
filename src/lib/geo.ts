@@ -1,5 +1,7 @@
 // Coordinate parsing from pasted strings / Maps URLs, short-link expansion, and Haversine distance.
 
+import { toAsciiDigits } from "./digits";
+
 export interface LatLng {
   lat: number;
   lng: number;
@@ -41,7 +43,7 @@ function firstMatch(s: string, re: RegExp): LatLng | null {
  */
 export function parseLatLng(input: string): LatLng | null {
   if (!input) return null;
-  const raw = input.trim();
+  const raw = toAsciiDigits(input).trim();
 
   // A decoded variant turns "%2C"/"%20"/"+" into plain comma/space so the
   // "/search/29.35,+47.99" form (from expanded Google short links) matches.

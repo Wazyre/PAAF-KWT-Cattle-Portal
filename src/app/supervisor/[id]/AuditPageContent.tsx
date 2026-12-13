@@ -4,11 +4,13 @@ import { prisma } from "@/lib/prisma";
 import { requireRole } from "@/lib/session";
 import { mayAudit } from "@/lib/assignments";
 import { findProximityHits } from "@/lib/proximity";
+import { exceedsMaleLimit } from "@/lib/heads";
 import type { DeclarationChanges } from "@/lib/revision-diff";
 import DeclarationView from "@/components/DeclarationView";
 import { IconCheckCircle, IconAlertTriangle } from "@/components/icons";
 import { GATHERING_POINTS, ANIMAL_TYPES, animalTypeLabel } from "@/lib/constants";
-import { setAuditApproval } from "@/app/head-supervisor/actions";
+import { reopenDeclaration, setAuditApproval } from "@/app/head-supervisor/actions";
+import { closeDeclaration } from "./actions";
 import AuditForm from "./AuditForm";
 import ChipFlagsTable from "./ChipFlagsTable";
 
@@ -95,7 +97,7 @@ export default async function AuditPageContent({
   ...props
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string; animalType?: string }>;
+  searchParams: Promise<{ saved?: string; animalType?: string; closeError?: string }>;
   backHref: string;
   headSupervisorMode?: boolean;
 }) {
@@ -131,7 +133,7 @@ export default async function AuditPageContent({
     .map((group) => {
       const totalChipped = group.locations.reduce((sum, l) => sum + l.chippedCount, 0);
       const totalMales = group.locations.reduce((sum, l) => sum + l.males, 0);
-      if (totalChipped > 0 && totalMales > totalChipped * 0.05) {
+      if (exceedsMaleLimit(totalMales, totalChipped)) {
         return { animalType: group.animalType as string, totalMales, totalChipped };
       }
       return null;
@@ -269,7 +271,7 @@ export default async function AuditPageContent({
         <div className="danger-box space-y-2">
           <div className="flex items-center gap-2 font-bold">
             <IconAlertTriangle className="h-5 w-5 shrink-0" />
-            <span>تنبيه: عدد الذكور يتجاوز 5% من إجمالي الحيوانات المُرقّمة</span>
+            <span>تنبيه: عدد الذكور يتجاوز الحد المسموح (5% من إجمالي الحيوانات المُرقّمة، وبحد أقصى 5 ذكور إذا كان الإجمالي 100 حيوان أو أقل)</span>
           </div>
           <ul className="space-y-1 text-sm">
             {maleAlerts.map((a, i) => (
@@ -367,13 +369,57 @@ export default async function AuditPageContent({
         </div>
       )}
 
-      <AuditForm
-        declarationId={decl.id}
-        animalTypes={animalTypes}
-        animalTypeFilter={requestedType}
-        defaults={defaults}
-        headSupervisorMode={headSupervisorMode}
-      />
+      {decl.closedAt ? (
+        <div className="warn-box space-y-2">
+          <div className="font-bold">هذه المعاملة مغلقة (أُغلقت قبل اكتمال التدقيق)</div>
+          <p className="text-sm">
+            تاريخ الإغلاق: {fmtDate(decl.closedAt)}
+            {decl.closedByCivilId && <> — بواسطة الرقم المدني {decl.closedByCivilId}</>}
+          </p>
+          <p className="whitespace-pre-wrap text-sm">سبب الإغلاق: {decl.closeComment}</p>
+          {headSupervisorMode ? (
+            <form action={reopenDeclaration} className="no-print">
+              <input type="hidden" name="declarationId" value={decl.id} />
+              <button type="submit" className="btn-secondary">إعادة فتح المعاملة</button>
+            </form>
+          ) : (
+            <p className="text-xs text-gray-600">لا يمكن إضافة بيانات تدقيق حتى يعيد رئيس المفتشين فتحها.</p>
+          )}
+        </div>
+      ) : (
+        <>
+          <AuditForm
+            declarationId={decl.id}
+            animalTypes={animalTypes}
+            animalTypeFilter={requestedType}
+            defaults={defaults}
+            headSupervisorMode={headSupervisorMode}
+          />
+
+          <div className="card space-y-3 no-print">
+            <h2 className="text-lg font-bold text-gov-dark">إغلاق المعاملة مبكراً</h2>
+            <p className="text-sm text-gray-600">
+              استخدم هذا الخيار لإنهاء المعاملة قبل تدقيق جميع المواقع. كتابة سبب الإغلاق إلزامية، ولا يمكن إضافة بيانات تدقيق بعد الإغلاق إلا بعد أن يعيد رئيس المفتشين فتحها.
+            </p>
+            {searchParams.closeError && (
+              <p className="text-sm font-semibold text-red-600">يرجى كتابة سبب الإغلاق.</p>
+            )}
+            <form action={closeDeclaration} className="space-y-3">
+              <input type="hidden" name="declarationId" value={decl.id} />
+              <input type="hidden" name="returnTo" value={`${headSupervisorMode ? "/head-supervisor" : "/supervisor"}/${decl.id}`} />
+              <textarea
+                name="closeComment"
+                required
+                maxLength={1000}
+                rows={3}
+                className="field-input"
+                placeholder="سبب إغلاق المعاملة (إلزامي)"
+              />
+              <button type="submit" className="btn-secondary">إغلاق المعاملة</button>
+            </form>
+          </div>
+        </>
+      )}
 
       {headSupervisorMode && audit && (
         <div className="card space-y-3 no-print">

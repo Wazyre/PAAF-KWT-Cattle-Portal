@@ -51,6 +51,7 @@ export async function submitAudit(
     include: { animalGroups: { include: { locations: true } } }
   });
   if (!decl) return { error: "المعاملة غير موجودة." };
+  if (decl.closedAt) return { error: "هذه المعاملة مغلقة. يلزم إعادة فتحها من رئيس المفتشين قبل إضافة بيانات تدقيق." };
 
   const rawTypesToProcess = String(formData.get("animalTypesToProcess") ?? "");
   type ParsedEntry = { type: string; sites: Array<{ siteIndex: number }> };
@@ -319,4 +320,33 @@ export async function checkScannedElsewhere(
     select: { chipNumber: true }
   });
   return new Set(matches.map((r) => r.chipNumber)).size;
+}
+
+const CLOSE_COMMENT_MAX = 1000;
+
+// Closes a declaration before its audit is complete. The reason is mandatory and kept with who closed it and when.
+export async function closeDeclaration(formData: FormData): Promise<void> {
+  const session = await requireRole("SUPERVISOR", "HEAD");
+  const declarationId = Number(formData.get("declarationId"));
+  if (!Number.isInteger(declarationId) || !(await mayAudit(session, declarationId))) return;
+
+  const comment = String(formData.get("closeComment") ?? "").trim().slice(0, CLOSE_COMMENT_MAX);
+  const returnTo = headReturn(formData, declarationId);
+  if (!comment) redirect(`${returnTo}?closeError=1`);
+
+  await prisma.declaration.updateMany({
+    where: { id: declarationId, closedAt: null },
+    data: { closedAt: new Date(), closedByCivilId: session.civilId, closeComment: comment }
+  });
+
+  revalidatePath(`/supervisor/${declarationId}`);
+  revalidatePath(`/head-supervisor/${declarationId}`);
+  revalidatePath("/supervisor");
+  revalidatePath("/head-supervisor");
+  redirect(returnTo);
+}
+
+function headReturn(formData: FormData, declarationId: number): string {
+  const raw = String(formData.get("returnTo") ?? "").trim();
+  return /^\/(?:head-)?supervisor\/\d+$/.test(raw) ? raw : `/supervisor/${declarationId}`;
 }

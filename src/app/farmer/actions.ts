@@ -15,6 +15,7 @@ import { isValidKuwaitMobile, KUWAIT_MOBILE_ERROR } from "@/lib/phone";
 import { GATHERING_POINTS, ANIMAL_TYPES } from "@/lib/constants";
 import { isLowHeadCount, totalHeads } from "@/lib/heads";
 import { diffDeclarations } from "@/lib/revision-diff";
+import { parseWholeNumber, toAsciiDigits } from "@/lib/digits";
 import type { Prisma } from "@/generated/prisma/client";
 
 export interface DeclarationState {
@@ -25,10 +26,11 @@ const GP = new Set<string>(GATHERING_POINTS.map((g) => g.value));
 const AT = new Set<string>(ANIMAL_TYPES.map((a) => a.value));
 
 // Parse a value as a non-negative integer; return null if it isn't one.
+// Arabic digits are accepted and stored as ordinary digits.
 function intOrNull(v: unknown): number | null {
   if (typeof v !== "string" && typeof v !== "number") return null;
-  const n = Number(v);
-  return Number.isInteger(n) && n >= 0 ? n : null;
+  const n = typeof v === "string" ? parseWholeNumber(v) : v;
+  return n !== null && Number.isInteger(n) && n >= 0 ? n : null;
 }
 
 // Validates the form payload, then creates a new declaration or stores the previous version in DeclarationRevision and updates the existing one.
@@ -38,8 +40,8 @@ export async function submitDeclaration(
 ): Promise<DeclarationState> {
   // Never trust a civil ID sent by the browser: the declaration belongs to whoever is signed in.
   const { civilId } = await requireRole("FARMER");
-  const mobile = String(formData.get("mobile") ?? "").trim();
-  const mobile2Raw = String(formData.get("mobile2") ?? "").trim();
+  const mobile = toAsciiDigits(String(formData.get("mobile") ?? "")).trim();
+  const mobile2Raw = toAsciiDigits(String(formData.get("mobile2") ?? "")).trim();
   const mobile2 = mobile2Raw || null;
   const payloadRaw = String(formData.get("payload") ?? "");
 
@@ -145,7 +147,7 @@ export async function submitDeclaration(
         gatheringPoint: gp as GatheringPoint,
         latitude: lat,
         longitude: lng,
-        locationLink: String(loc.locationLink ?? ""),
+        locationLink: toAsciiDigits(String(loc.locationLink ?? "")),
         chippedCount: chipped,
         males,
         females,

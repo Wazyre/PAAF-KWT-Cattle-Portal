@@ -21,6 +21,7 @@ type FarmerRow = {
   locationCount: number;
   totalChipped: number;
   hasAudit: boolean;
+  closed: boolean;
 };
 
 // Table listing the farmer rows for one assignment (small group or solo).
@@ -75,7 +76,11 @@ function FarmerTable({
                 {row.totalChipped}
               </td>
               <td className="border border-gray-300 px-3 py-2 text-center">
-                {row.hasAudit ? (
+                {row.closed ? (
+                  <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                    مغلقة
+                  </span>
+                ) : row.hasAudit ? (
                   <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">
                     مكتمل
                   </span>
@@ -201,7 +206,8 @@ export default async function SupervisorPage(props: {
             lng: firstLoc?.longitude ?? null,
             locationCount: gpLocs.length,
             totalChipped,
-            hasAudit: !!decl.audit
+            hasAudit: !!decl.audit,
+            closed: !!decl.closedAt
           }
         ]
       });
@@ -246,7 +252,8 @@ export default async function SupervisorPage(props: {
           lng: firstLoc?.longitude ?? null,
           locationCount: locs.length,
           totalChipped,
-          hasAudit: !!decl.audit
+          hasAudit: !!decl.audit,
+            closed: !!decl.closedAt
         });
       }
 

@@ -9,7 +9,7 @@ export default async function AuditPage({
   searchParams
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ saved?: string; animalType?: string }>;
+  searchParams: Promise<{ saved?: string; animalType?: string; closeError?: string }>;
 }) {
   return (
     <AuditPageContent

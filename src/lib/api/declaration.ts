@@ -11,6 +11,7 @@ import { ANIMAL_TYPES, GATHERING_POINTS, MIN_SITE_DISTANCE_METERS, animalTypeLab
 import { distanceMeters, resolveLocation } from "../geo";
 import { isLowHeadCount, totalHeads } from "../heads";
 import { diffDeclarations } from "../revision-diff";
+import { parseWholeNumber, toAsciiDigits } from "../digits";
 import type { Prisma } from "@/generated/prisma/client";
 import {
   LEGAL_CONFIRMATION,
@@ -200,8 +201,10 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
+// A count sent as a number, or as text in Arabic or ordinary digits ("٣٠" and "30" both give 30).
 function integerIn(v: unknown): number | null {
-  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_COUNT ? v : null;
+  const n = typeof v === "string" ? parseWholeNumber(v) : v;
+  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= MAX_COUNT ? n : null;
 }
 
 const UNRESOLVED_LOCATION = "تعذّر استخراج الإحداثيات من الرابط. تأكّد من الرابط أو أدخل الإحداثيات بصيغة 29.1234, 47.9876";
@@ -283,7 +286,7 @@ export async function parseDeclaration(body: unknown): Promise<DeclarationData> 
         const gatheringPoint = String(rawLocation.gatheringPoint ?? "");
         if (!GP.has(gatheringPoint)) bad(`${lPath}.gatheringPoint`, "INVALID_GATHERING_POINT", `${lLabel}: يجب اختيار نقطة التجمّع.`);
 
-        const link = typeof rawLocation.locationLink === "string" ? rawLocation.locationLink.trim() : "";
+        const link = typeof rawLocation.locationLink === "string" ? toAsciiDigits(rawLocation.locationLink).trim() : "";
         if (!link || link.length > MAX_LINK_LENGTH) {
           bad(`${lPath}.locationLink`, "LOCATION_LINK_REQUIRED", `${lLabel}: يجب تحديد الموقع الجغرافي (الصق رابط الموقع لتحديد إحداثياته).`);
         }
