@@ -195,6 +195,9 @@ export type Button = { type: "service"; actionUrl: string } | { type: "link"; ur
 /** actionUrl of the service button: the Sahel service that holds the self-declaration. It differs between the test and production services. */
 export const SERVICE_ACTION_URL = { test: "1254", prod: "802" };
 
+/** Last line of the Arabic text of every message that carries the button: updating the declaration means going through the service again. */
+const UPDATE_NOTE_AR = "عند الرغبة في تحديث بيانات الإقرار، يتعين على المُقِرّ إعادة التسجيل من جديد.";
+
 /** A null `button`, or a message that has none, leaves actionButtonRequestList empty. */
 export function buildPayload(id: TemplateId, civilId: string, button: Button | null, params: SahelParams) {
   const t = TEMPLATES[id];
@@ -206,7 +209,8 @@ export function buildPayload(id: TemplateId, civilId: string, button: Button | n
         : [{ actionType: "link", actionUrl: button.url, viewBag: "", labelAr: t.labelAr, labelEn: t.labelEn }];
   return {
     subscriberCivilId: civilId,
-    bodyAr: fill(t.bodyAr, params),
+    bodyAr: fill(t.bodyAr, params) + (buttons.length ? `
+${UPDATE_NOTE_AR}` : ""),
     bodyEn: fill(t.bodyEn, params),
     ...(t.dataTableAr && { dataTableAr: fillAll(t.dataTableAr, params) }),
     ...(t.dataTableEn && { dataTableEn: fillAll(t.dataTableEn, params) }),
