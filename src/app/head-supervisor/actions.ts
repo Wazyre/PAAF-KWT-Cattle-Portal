@@ -61,6 +61,15 @@ export async function setAuditApproval(formData: FormData): Promise<void> {
   if (!Number.isInteger(declarationId)) return;
   const approve = formData.get("approve") === "1";
 
+  // An audit with no saved site and no reason for a failed visit has nothing to approve.
+  if (approve) {
+    const audit = await prisma.audit.findUnique({
+      where: { declarationId },
+      select: { visitFailureReason: true, _count: { select: { animalResults: true } } }
+    });
+    if (!audit || (audit._count.animalResults === 0 && !audit.visitFailureReason)) return;
+  }
+
   await prisma.audit.updateMany({
     where: { declarationId },
     data: { approvedAt: approve ? new Date() : null }

@@ -6,12 +6,15 @@ import { prisma } from "./prisma";
 export interface FeatureAccessState {
   mode: AccessMode;
   civilIds: string[];
+  /** Shut out whatever the mode is. */
+  blockedCivilIds: string[];
 }
 
 // A feature with no stored row is open to everyone.
-const DEFAULT_STATE: FeatureAccessState = { mode: "ALL", civilIds: [] };
+const DEFAULT_STATE: FeatureAccessState = { mode: "ALL", civilIds: [], blockedCivilIds: [] };
 
 export function isAllowed(state: FeatureAccessState, civilId: string): boolean {
+  if (state.blockedCivilIds.includes(civilId)) return false;
   if (state.mode === "ALL") return true;
   if (state.mode === "OFF") return false;
   return state.civilIds.includes(civilId);
@@ -21,7 +24,9 @@ export async function getFeatureState(
   feature: Feature
 ): Promise<FeatureAccessState> {
   const row = await prisma.featureAccess.findUnique({ where: { feature } });
-  return row ? { mode: row.mode, civilIds: row.civilIds } : DEFAULT_STATE;
+  return row
+    ? { mode: row.mode, civilIds: row.civilIds, blockedCivilIds: row.blockedCivilIds }
+    : DEFAULT_STATE;
 }
 
 // Whether this citizen may currently use the given feature.
@@ -45,6 +50,21 @@ export async function setFeatureState(
   });
 }
 
+// A declaration whose audit has started (or that was closed early) can no longer be edited by the farmer: the audit
+// results are tied to the sites as they were declared. This holds whatever the switches say.
+export async function isDeclarationLocked(
+  civilId: string,
+  db: Pick<typeof prisma, "declaration"> = prisma
+): Promise<boolean> {
+  const d = await db.declaration.findUnique({
+    where: { civilId },
+    select: { closedAt: true, audit: { select: { id: true } } }
+  });
+  return !!d && (!!d.closedAt || !!d.audit);
+}
+
+export const AUDIT_STARTED_ERROR =
+  "لا يمكن تعديل الإقرار بعد بدء التدقيق عليه أو إغلاق المعاملة.";
 export const REGISTRATION_CLOSED_ERROR =
   "التسجيل الجديد غير متاح حالياً لهذا الرقم المدني.";
 export const UPDATES_CLOSED_ERROR =

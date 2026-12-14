@@ -8,6 +8,13 @@ import { ANIMAL_TYPES, HEAD_THRESHOLD, gatheringPointLabel } from "@/lib/constan
 import type { AnimalType, GatheringPoint } from "@/generated/prisma/enums";
 import ScheduleRow from "./ScheduleRow";
 import MapLink from "./MapLink";
+import AuditStatusBadge from "./AuditStatusBadge";
+import { auditProgress, type AuditProgress } from "@/lib/audit-status";
+
+// What the lists need from an audit: the reason the visit failed, and which sites have a saved result.
+const AUDIT_PROGRESS_SELECT = {
+  select: { visitFailureReason: true, animalResults: { select: { animalType: true } } }
+} as const;
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +27,7 @@ type FarmerRow = {
   lng: number | null;
   locationCount: number;
   totalChipped: number;
-  hasAudit: boolean;
+  progress: AuditProgress;
   closed: boolean;
 };
 
@@ -80,14 +87,8 @@ function FarmerTable({
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
                     مغلقة
                   </span>
-                ) : row.hasAudit ? (
-                  <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">
-                    مكتمل
-                  </span>
                 ) : (
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-500">
-                    لم يُدقّق
-                  </span>
+                  <AuditStatusBadge progress={row.progress} />
                 )}
               </td>
             </ScheduleRow>
@@ -129,7 +130,7 @@ export default async function SupervisorPage(props: {
       soloDeclaration: {
         include: {
           animalGroups: { include: { locations: true } },
-          audit: { select: { id: true } }
+          audit: AUDIT_PROGRESS_SELECT
         }
       }
     }
@@ -182,10 +183,10 @@ export default async function SupervisorPage(props: {
       const decl = asgn.soloDeclaration;
       if (!decl) continue;
 
-      const gpLocs = decl.animalGroups
+      const typeLocs = decl.animalGroups
         .filter((g) => g.animalType === selectedType)
-        .flatMap((g) => g.locations)
-        .filter((l) => l.gatheringPoint === asgn.gatheringPoint);
+        .flatMap((g) => g.locations);
+      const gpLocs = typeLocs.filter((l) => l.gatheringPoint === asgn.gatheringPoint);
 
       const totalChipped = gpLocs.reduce((s, l) => s + l.chippedCount, 0);
       const firstLoc = gpLocs[0];
@@ -206,7 +207,7 @@ export default async function SupervisorPage(props: {
             lng: firstLoc?.longitude ?? null,
             locationCount: gpLocs.length,
             totalChipped,
-            hasAudit: !!decl.audit,
+            progress: auditProgress(decl.audit, selectedType, typeLocs.length),
             closed: !!decl.closedAt
           }
         ]
@@ -227,20 +228,17 @@ export default async function SupervisorPage(props: {
         include: {
           animalGroups: {
             where: { animalType: selectedType },
-            include: {
-              locations: {
-                where: { gatheringPoint: asgn.gatheringPoint as GatheringPoint }
-              }
-            }
+            include: { locations: true }
           },
-          audit: { select: { id: true } }
+          audit: AUDIT_PROGRESS_SELECT
         },
         orderBy: { createdAt: "asc" }
       });
 
       const farmers: FarmerRow[] = [];
       for (const decl of decls) {
-        const locs = decl.animalGroups.flatMap((g) => g.locations);
+        const typeLocs = decl.animalGroups.flatMap((g) => g.locations);
+        const locs = typeLocs.filter((l) => l.gatheringPoint === asgn.gatheringPoint);
         const totalChipped = locs.reduce((s, l) => s + l.chippedCount, 0);
         if (totalChipped > HEAD_THRESHOLD) continue;
         const firstLoc = locs[0];
@@ -252,8 +250,8 @@ export default async function SupervisorPage(props: {
           lng: firstLoc?.longitude ?? null,
           locationCount: locs.length,
           totalChipped,
-          hasAudit: !!decl.audit,
-            closed: !!decl.closedAt
+          progress: auditProgress(decl.audit, selectedType, typeLocs.length),
+          closed: !!decl.closedAt
         });
       }
 

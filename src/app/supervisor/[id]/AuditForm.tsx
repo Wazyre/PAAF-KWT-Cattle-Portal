@@ -153,31 +153,26 @@ export default function AuditForm({
       ? liveScannedElsewhere[key]
       : (saved?.scannedElsewhereCount ?? null);
 
-    if (isNaN(mc)) return { declaredManualDiff: null, scannedManualDiff: null, multipleChips: null, scannedElsewhere };
-
-    const declaredManualDiff = mc - declaredCount;
-
+    // Chips carrying a symbol / several chips on one animal depend only on the readings, not on the hand count.
+    let readingCount: number | null = null;
+    let multipleChips: number | null = null;
     const preview = chipPreviews[key];
     if (preview) {
-      const readings = preview.readings.map(r => ({ flaggedSymbol: r.flaggedSymbol, sortKey: r.ms }));
-      return {
-        declaredManualDiff,
-        scannedManualDiff: mc - preview.readings.length,
-        multipleChips: countStarGroups(readings),
-        scannedElsewhere
-      };
+      readingCount = preview.readings.length;
+      multipleChips = countStarGroups(preview.readings.map(r => ({ flaggedSymbol: r.flaggedSymbol, sortKey: r.ms })));
+    } else if (saved && saved.readingCount > 0) {
+      readingCount = saved.readingCount;
+      multipleChips = saved.multipleChipsCount;
     }
 
-    if (saved && saved.readingCount > 0) {
-      return {
-        declaredManualDiff,
-        scannedManualDiff: mc - saved.readingCount,
-        multipleChips: saved.multipleChipsCount,
-        scannedElsewhere
-      };
-    }
+    if (isNaN(mc)) return { declaredManualDiff: null, scannedManualDiff: null, multipleChips, scannedElsewhere };
 
-    return { declaredManualDiff, scannedManualDiff: null, multipleChips: null, scannedElsewhere };
+    return {
+      declaredManualDiff: mc - declaredCount,
+      scannedManualDiff: readingCount === null ? null : mc - readingCount,
+      multipleChips,
+      scannedElsewhere
+    };
   }
 
   function validate(fd: FormData, forPrint = false): Record<string, string> {
@@ -198,6 +193,19 @@ export default function AuditForm({
         }
         if (!locationLink) errs[`${key}_location`] = "يرجى إدخال الموقع الجغرافي.";
         if (!hasReadings) errs[`${key}_chip`] = "يرجى رفع ملف قراءات الشرائح.";
+      }
+    }
+    // Every site that is filled in also needs its hand count (the violation status depends on it).
+    if (!forPrint) {
+      for (const { type, sites } of animalTypes) {
+        for (const { siteIndex } of sites) {
+          const key = `${type}_${siteIndex}`;
+          if (errs[`${key}_location`] || errs[`${key}_chip`]) continue;
+          const filled = !!String(fd.get(`locationLink_${type}_${siteIndex}`) ?? "").trim() ||
+            fd.getAll(`chipFile_${type}_${siteIndex}`).some(f => f instanceof File && f.size > 0) ||
+            (defaults?.animalResults[type]?.[siteIndex]?.readingCount ?? 0) > 0;
+          if (filled && isNaN(parseInt(manualCounts[key] ?? ""))) errs[`${key}_manual`] = "يرجى إدخال العدد المحسوب يدوياً.";
+        }
       }
     }
     return errs;
@@ -334,6 +342,9 @@ export default function AuditForm({
                         setManualCounts(prev => ({ ...prev, [previewKey]: e.target.value }))
                       }
                     />
+                    {fieldErrors[`${previewKey}_manual`] && (
+                      <p className="mt-1 text-sm text-red-600">{fieldErrors[`${previewKey}_manual`]}</p>
+                    )}
                   </div>
 
                   {/* Chip file upload */}
@@ -463,8 +474,9 @@ export default function AuditForm({
                       </div>
                     </div>
 
-                    <p className={`mt-2 text-sm font-semibold ${hasViolation ? "text-red-600" : "text-green-700"}`}>
-                      حالة المخالفة: {hasViolation ? "توجد مخالفة" : "لا توجد مخالفة"}
+                    {/* "No violation" is only said once the hand count is in; until then the checks that need it are not done. */}
+                    <p className={`mt-2 text-sm font-semibold ${hasViolation ? "text-red-600" : counts.declaredManualDiff === null ? "text-gray-500" : "text-green-700"}`}>
+                      حالة المخالفة: {hasViolation ? "توجد مخالفة" : counts.declaredManualDiff === null ? "تحتاج إلى إدخال العدد اليدوي" : "لا توجد مخالفة"}
                     </p>
                   </div>
                 </div>

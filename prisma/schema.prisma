@@ -22,6 +22,8 @@ model FeatureAccess {
   mode      AccessMode @default(ALL)
   /// Only consulted when mode = SPECIFIC.
   civilIds  String[]
+  /// Civil IDs shut out of this feature whatever the mode is (even in ALL, or when listed in civilIds).
+  blockedCivilIds String[] @default([])
   updatedAt DateTime   @updatedAt
 }
 

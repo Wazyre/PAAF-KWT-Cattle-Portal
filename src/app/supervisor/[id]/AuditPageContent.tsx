@@ -444,7 +444,13 @@ export default async function AuditPageContent({
                   غير معتمد
                 </span>
                 <input type="hidden" name="approve" value="1" />
-                <button type="submit" className="btn-primary">اعتماد التدقيق</button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={audit.animalResults.length === 0 && !audit.visitFailureReason}
+                >
+                  اعتماد التدقيق
+                </button>
               </>
             )}
           </form>

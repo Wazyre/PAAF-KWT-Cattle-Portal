@@ -9,6 +9,7 @@ import { authorize, requireRole } from "@/lib/session";
 import { mayAudit } from "@/lib/assignments";
 import { processChipFile } from "@/lib/chips";
 import { parseLatLng, isShortLink, expandShortLink } from "@/lib/geo";
+import { toAsciiDigits } from "@/lib/digits";
 import { VIOLATION_STATUSES, DIFFERENCE_REASONS, VISIT_FAILURE_REASONS, animalTypeLabel } from "@/lib/constants";
 
 export interface AuditState {
@@ -102,6 +103,8 @@ export async function submitAudit(
     lat: number | null;
     lng: number | null;
     chipContent: string | null;
+    manualCount: number;
+    doesntBelongCount: number | null;
   };
 
   const payloads: SitePayload[] = [];
@@ -138,6 +141,11 @@ export async function submitAudit(
         return { error: `يرجى إدخال الموقع الجغرافي لـ${siteLabel}.` };
       if (!hasReadings)
         return { error: `يرجى رفع ملف قراءات الشرائح لـ${siteLabel}.` };
+      // Without the hand count the declared / scanned differences cannot be judged, so a site is not saved as "no violation" blindly.
+      const manualCountRaw = toAsciiDigits(String(formData.get(`manualCount_${type}_${siteIndex}`) ?? "")).trim();
+      if (!/^\d+$/.test(manualCountRaw))
+        return { error: `يرجى إدخال العدد المحسوب يدوياً لـ${siteLabel}.` };
+      const doesntBelongRaw = toAsciiDigits(String(formData.get(`doesntBelongManual_${type}_${siteIndex}`) ?? "")).trim();
       if (!VS.has(vs))
         return { error: `يرجى تحديد حالة المخالفة لـ${siteLabel}.` };
 
@@ -175,7 +183,9 @@ export async function submitAudit(
         locationLink,
         lat: coords.lat,
         lng: coords.lng,
-        chipContent
+        chipContent,
+        manualCount: parseInt(manualCountRaw, 10),
+        doesntBelongCount: /^\d+$/.test(doesntBelongRaw) ? parseInt(doesntBelongRaw, 10) : null
       });
     }
   }
@@ -223,6 +233,12 @@ export async function submitAudit(
   }
   const visitFailureNote = visitFailureReason === "OTHER" ? failureNote : null;
 
+  // An audit needs at least one completed site, or the reason the visit could not be made; an empty save would only
+  // mark the declaration as audited.
+  if (payloads.length === 0 && !visitFailureReason) {
+    return { error: "لم تُدخل بيانات أي موقع. أكمل موقعاً واحداً على الأقل، أو اختر سبب تعذّر الزيارة الميدانية." };
+  }
+
   // Upsert audit + per-site results inside a transaction
   await prisma.$transaction(async (tx) => {
     const audit = await tx.audit.upsert({
@@ -232,15 +248,7 @@ export async function submitAudit(
     });
 
     for (const p of payloads) {
-      const manualCountRaw = String(formData.get(`manualCount_${p.animalType}_${p.siteIndex}`) ?? "").trim();
-      const manualCount = manualCountRaw !== "" && /^\d+$/.test(manualCountRaw)
-        ? parseInt(manualCountRaw, 10)
-        : null;
-
-      const doesntBelongRaw = String(formData.get(`doesntBelongManual_${p.animalType}_${p.siteIndex}`) ?? "").trim();
-      const doesntBelongCount = doesntBelongRaw !== "" && /^\d+$/.test(doesntBelongRaw)
-        ? parseInt(doesntBelongRaw, 10)
-        : null;
+      const { manualCount, doesntBelongCount } = p;
 
       const result = await tx.auditAnimalResult.upsert({
         where: {

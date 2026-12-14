@@ -499,7 +499,15 @@ npm run access -- registration on
 npm run access -- updates only 287010112345 290051509876   # replaces the allow-list
 npm run access -- updates add 275112207654
 npm run access -- updates remove 287010112345
+npm run access -- all off                                  # both features, e.g. to freeze the farmer portal before the audits
+npm run access -- block 287010112345 290051509876          # shut these civil IDs out of both features
+npm run access -- registration block 287010112345          # ... or out of one feature only
+npm run access -- unblock 287010112345
 ```
+
+A blocked civil ID (`FeatureAccess.blockedCivilIds`) is refused whatever the mode is, and stays blocked when the feature is later switched on, off or restricted; only `unblock` lifts it. Superusers are never locked out by the switches.
+
+Independently of the switches, a declaration whose audit has been started (an `Audit` row exists) or that was closed early can no longer be edited by the farmer: the web form and the API (`403 AUDIT_STARTED`, `blockedReason: "AUDIT_STARTED"` in the farmer status) refuse it. Audit results are tied to the sites by position, so editing the sites afterwards would attach readings to the wrong site. `npm run reset:declaration` clears this by deleting the audit with the declaration. Run `npm run db:push` after pulling this change (new `blockedCivilIds` column).
 
 ### Data import and export
 

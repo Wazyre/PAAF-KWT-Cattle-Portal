@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import type { AnimalType, GatheringPoint } from "@/generated/prisma/enums";
 import { prisma } from "../prisma";
 import { resolveIdentity, type ResolvedIdentity } from "../identity";
-import { isFeatureAllowed, REGISTRATION_CLOSED_ERROR, UPDATES_CLOSED_ERROR } from "../access";
+import { AUDIT_STARTED_ERROR, isDeclarationLocked, isFeatureAllowed, REGISTRATION_CLOSED_ERROR, UPDATES_CLOSED_ERROR } from "../access";
 import { isValidKuwaitMobile, normalizeKuwaitMobile, KUWAIT_MOBILE_ERROR } from "../phone";
 import { ANIMAL_TYPES, GATHERING_POINTS, MIN_SITE_DISTANCE_METERS, animalTypeLabel } from "../constants";
 import { distanceMeters, resolveLocation } from "../geo";
@@ -140,7 +140,7 @@ export type DeclarationMode = "NEW" | "UPDATE";
 export interface FarmerStatus {
   mode: DeclarationMode;
   allowed: boolean;
-  blockedReason: "REGISTRATION_CLOSED" | "UPDATES_CLOSED" | null;
+  blockedReason: "REGISTRATION_CLOSED" | "UPDATES_CLOSED" | "AUDIT_STARTED" | null;
   declaration: DeclarationRow | null;
 }
 
@@ -148,11 +148,12 @@ export interface FarmerStatus {
 export async function farmerStatus(civilId: string): Promise<FarmerStatus> {
   const declaration = await findDeclaration(civilId);
   const mode: DeclarationMode = declaration ? "UPDATE" : "NEW";
-  const allowed = await isFeatureAllowed(declaration ? "UPDATES" : "REGISTRATION", civilId);
+  const locked = declaration ? await isDeclarationLocked(civilId) : false;
+  const allowed = !locked && (await isFeatureAllowed(declaration ? "UPDATES" : "REGISTRATION", civilId));
   return {
     mode,
     allowed,
-    blockedReason: allowed ? null : declaration ? "UPDATES_CLOSED" : "REGISTRATION_CLOSED",
+    blockedReason: locked ? "AUDIT_STARTED" : allowed ? null : declaration ? "UPDATES_CLOSED" : "REGISTRATION_CLOSED",
     declaration
   };
 }
@@ -160,6 +161,9 @@ export async function farmerStatus(civilId: string): Promise<FarmerStatus> {
 /** Throws the 403 the portal shows when the switches are closed for this farmer. */
 export function assertOpen(status: FarmerStatus): void {
   if (status.allowed) return;
+  if (status.blockedReason === "AUDIT_STARTED") {
+    throw new ApiFailure(403, "AUDIT_STARTED", "This declaration can no longer be edited: its audit has started or it was closed.", AUDIT_STARTED_ERROR);
+  }
   if (status.mode === "UPDATE") {
     throw new ApiFailure(403, "UPDATES_CLOSED", "Editing declarations is closed for this civil ID.", UPDATES_CLOSED_ERROR);
   }
@@ -500,6 +504,10 @@ async function saveOnce({ identity, data, client, mode, ifMatch, ifNoneMatch }: 
       kind = "UNCHANGED";
       id = existing.id;
     } else {
+      // The audit may have started after the request was checked: its results belong to the sites as they are now.
+      if (await isDeclarationLocked(civilId, tx)) {
+        throw new ApiFailure(403, "AUDIT_STARTED", "This declaration can no longer be edited: its audit has started or it was closed.", AUDIT_STARTED_ERROR);
+      }
       await tx.declarationRevision.create({
         data: {
           declarationId: existing.id,

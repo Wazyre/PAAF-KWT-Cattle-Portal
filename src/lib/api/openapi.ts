@@ -63,7 +63,7 @@ same rules, keeps the previous version of a declaration when it is edited, and r
 |---|---|---|
 | 400 | INVALID_CIVIL_ID, INVALID_JSON, INVALID_BODY, LINK_REQUIRED, LINK_TOO_LONG | The request itself is malformed |
 | 401 | UNAUTHENTICATED, INVALID_API_KEY | Missing, unknown or revoked API key |
-| 403 | REGISTRATION_CLOSED, UPDATES_CLOSED | The switch for this farmer is off (\`allowed: false\`) |
+| 403 | REGISTRATION_CLOSED, UPDATES_CLOSED, AUDIT_STARTED | The switch for this farmer is off, or the audit of the declaration has started or it was closed, so it can no longer be edited (\`allowed: false\`) |
 | 404 | NOT_REGISTERED, DECLARATION_NOT_FOUND | Not on the farmer list / no declaration yet |
 | 409 | LEGAL_VERSION_MISMATCH, CONFLICT | The legal text changed (fetch it again) / the declaration was removed meanwhile |
 | 412 | PRECONDITION_FAILED | \`If-Match\` / \`If-None-Match\` did not hold |
@@ -400,7 +400,7 @@ export function openApiSpec() {
             name: { type: "string", nullable: true, description: "Null when the farmer was loaded without a name and has not declared yet." },
             mode: { type: "string", enum: ["NEW", "UPDATE"], description: "`NEW`: no declaration yet. `UPDATE`: one exists." },
             allowed: { type: "boolean", description: "False when the registration (NEW) or update (UPDATE) switch is closed for this farmer." },
-            blockedReason: { type: "string", nullable: true, enum: ["REGISTRATION_CLOSED", "UPDATES_CLOSED", null] },
+            blockedReason: { type: "string", nullable: true, enum: ["REGISTRATION_CLOSED", "UPDATES_CLOSED", "AUDIT_STARTED", null] },
             transactionId: { type: "integer", nullable: true },
             createdAt: { type: "string", format: "date-time", nullable: true },
             updatedAt: { type: "string", format: "date-time", nullable: true },

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requireRole } from "@/lib/session";
 import { resolveIdentity } from "@/lib/identity";
 import { prisma } from "@/lib/prisma";
-import { isFeatureAllowed } from "@/lib/access";
+import { AUDIT_STARTED_ERROR, isDeclarationLocked, isFeatureAllowed } from "@/lib/access";
 import DeclarationForm from "./DeclarationForm";
 import LegalGate from "./LegalGate";
 
@@ -22,10 +22,10 @@ export default async function FarmerPage() {
   });
 
   // Registration / update switches (see `npm run access`): show a notice instead of the form.
-  const allowed = await isFeatureAllowed(
-    existing ? "UPDATES" : "REGISTRATION",
-    identity.civilId
-  );
+  const locked = existing ? await isDeclarationLocked(identity.civilId) : false;
+  const allowed =
+    !locked &&
+    (await isFeatureAllowed(existing ? "UPDATES" : "REGISTRATION", identity.civilId));
   if (!allowed) {
     return (
       <div className="space-y-5">
@@ -34,7 +34,9 @@ export default async function FarmerPage() {
             الإقرار الذاتي لمربّي المواشي
           </h1>
           <p className="mt-2 text-sm text-gray-600">
-            {existing
+            {locked
+              ? AUDIT_STARTED_ERROR
+              : existing
               ? "تعديل الإقرارات غير متاح حالياً لهذا الرقم المدني."
               : "التسجيل الجديد غير متاح حالياً لهذا الرقم المدني."}
           </p>

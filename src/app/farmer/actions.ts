@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { resolveIdentity } from "@/lib/identity";
 import { requireRole } from "@/lib/session";
 import {
+  AUDIT_STARTED_ERROR,
+  isDeclarationLocked,
   isFeatureAllowed,
   REGISTRATION_CLOSED_ERROR,
   UPDATES_CLOSED_ERROR
@@ -56,6 +58,9 @@ export async function submitDeclaration(
     include: { animalGroups: { include: { locations: true } } }
   });
   if (existing) {
+    if (await isDeclarationLocked(identity.civilId)) {
+      return { error: AUDIT_STARTED_ERROR };
+    }
     if (!(await isFeatureAllowed("UPDATES", identity.civilId))) {
       return { error: UPDATES_CLOSED_ERROR };
     }

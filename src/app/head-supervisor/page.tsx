@@ -5,6 +5,8 @@ import { ANIMAL_TYPES, GATHERING_POINTS, HEAD_THRESHOLD, gatheringPointLabel } f
 import type { AnimalType } from "@/generated/prisma/enums";
 import ScheduleRow from "@/app/supervisor/ScheduleRow";
 import MapLink from "@/app/supervisor/MapLink";
+import AuditStatusBadge from "@/app/supervisor/AuditStatusBadge";
+import { auditProgress, type AuditProgress } from "@/lib/audit-status";
 import AssignControl from "./AssignControl";
 import SupervisorManager from "./SupervisorManager";
 import { EXPORT_MACROS } from "@/lib/exports";
@@ -22,7 +24,7 @@ type FarmerRow = {
   lng: number | null;
   locationCount: number;
   totalChipped: number;
-  hasAudit: boolean;
+  progress: AuditProgress;
   approved: boolean;
 };
 
@@ -85,20 +87,10 @@ function FarmerTable({
                 {row.totalChipped}
               </td>
               <td className="border border-gray-300 px-3 py-2 text-center">
-                {row.hasAudit ? (
-                  <>
-                    <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-semibold text-green-800">
-                      مكتمل
-                    </span>
-                    {row.approved && (
-                      <span className="mr-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
-                        معتمد
-                      </span>
-                    )}
-                  </>
-                ) : (
-                  <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-500">
-                    لم يُدقّق
+                <AuditStatusBadge progress={row.progress} />
+                {row.approved && (
+                  <span className="mr-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                    معتمد
                   </span>
                 )}
               </td>
@@ -130,7 +122,9 @@ export default async function HeadSupervisorPage(props: {
           where: { animalType: selectedType },
           include: { locations: true }
         },
-        audit: { select: { id: true, approvedAt: true } }
+        audit: {
+          select: { approvedAt: true, visitFailureReason: true, animalResults: { select: { animalType: true } } }
+        }
       },
       orderBy: { createdAt: "asc" }
     })
@@ -185,7 +179,7 @@ export default async function HeadSupervisorPage(props: {
         lng: firstLoc?.longitude ?? null,
         locationCount: locs.length,
         totalChipped,
-        hasAudit: !!decl.audit,
+        progress: auditProgress(decl.audit, selectedType, allLocs.length),
         approved: !!decl.audit?.approvedAt
       };
 
