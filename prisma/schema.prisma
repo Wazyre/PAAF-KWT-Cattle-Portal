@@ -59,6 +59,7 @@ model Declaration {
   animalGroups    AnimalGroup[]
   audit           Audit?
   revisions       DeclarationRevision[]
+  closures        DeclarationClosure[]
   soloAssignments Assignment[]          @relation("SoloAssignment")
 }
 
@@ -70,6 +71,23 @@ model DeclarationRevision {
   locations     Json
   /// What the resubmission changed compared with this snapshot (see src/lib/revision-diff.ts). Null on older revisions.
   changes       Json?
+
+  declaration Declaration @relation(fields: [declarationId], references: [id], onDelete: Cascade)
+
+  @@index([declarationId])
+}
+
+/// History of early closings. Declaration.closedAt / closeComment hold only the current closing (cleared on reopen);
+/// this keeps every closing, who made it and why, and who reopened it and when.
+model DeclarationClosure {
+  id                Int       @id @default(autoincrement())
+  declarationId     Int
+  closedAt          DateTime  @default(now())
+  closedByCivilId   String
+  comment           String
+  /// Null while this closing is still in force.
+  reopenedAt        DateTime?
+  reopenedByCivilId String?
 
   declaration Declaration @relation(fields: [declarationId], references: [id], onDelete: Cascade)
 

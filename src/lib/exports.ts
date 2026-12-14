@@ -315,6 +315,51 @@ async function auditReadings(): Promise<ExportTable> {
   };
 }
 
+// One row per early closing of a declaration (including ones that were later reopened), with who closed / reopened it.
+async function closures(): Promise<ExportTable> {
+  const rows = await prisma.declarationClosure.findMany({
+    orderBy: [{ declarationId: "asc" }, { closedAt: "asc" }],
+    include: { declaration: { select: { id: true, name: true, civilId: true } } }
+  });
+  const civilIds = [...new Set(rows.flatMap((r) => [r.closedByCivilId, r.reopenedByCivilId].filter((x): x is string => !!x)))];
+  const staff = new Map(
+    civilIds.length
+      ? (await prisma.supervisor.findMany({ where: { civilId: { in: civilIds } }, select: { civilId: true, name: true } })).map(
+          (s) => [s.civilId, s.name] as const
+        )
+      : []
+  );
+  const who = (civilId: string | null) => (civilId ? staff.get(civilId) ?? "" : "");
+  return {
+    headers: [
+      "رقم المعاملة",
+      "الاسم",
+      "الرقم المدني",
+      "تاريخ الإغلاق",
+      "أُغلقت بواسطة (الرقم المدني)",
+      "أُغلقت بواسطة (الاسم)",
+      "سبب الإغلاق",
+      "أُعيد فتحها",
+      "تاريخ إعادة الفتح",
+      "أُعيد فتحها بواسطة (الرقم المدني)",
+      "أُعيد فتحها بواسطة (الاسم)"
+    ],
+    rows: rows.map((r) => [
+      r.declaration.id,
+      r.declaration.name,
+      r.declaration.civilId,
+      fmtDate(r.closedAt),
+      r.closedByCivilId,
+      who(r.closedByCivilId),
+      r.comment,
+      yesNo(!!r.reopenedAt),
+      fmtDate(r.reopenedAt),
+      r.reopenedByCivilId ?? "",
+      who(r.reopenedByCivilId)
+    ])
+  };
+}
+
 // Master list: every imported farmer with declaration / audit / approval status.
 async function allFarmers(): Promise<ExportTable> {
   const [citizens, decls] = await Promise.all([
@@ -391,6 +436,12 @@ export const EXPORT_MACROS: ExportMacro[] = [
     label: "قراءات الشرائح",
     description: "كل قراءة شريحة محفوظة مع تنبيهاتها (ملف كبير).",
     build: auditReadings
+  },
+  {
+    key: "closures",
+    label: "سجل إغلاق المعاملات",
+    description: "كل إغلاق مبكر لمعاملة: التاريخ ومن أغلقها والسبب، ومن أعاد فتحها ومتى.",
+    build: closures
   },
   {
     key: "all-farmers",

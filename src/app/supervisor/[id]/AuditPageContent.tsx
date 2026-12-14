@@ -123,10 +123,20 @@ export default async function AuditPageContent({
           }
         }
       },
-      revisions: { orderBy: { revisedAt: "desc" } }
+      revisions: { orderBy: { revisedAt: "desc" } },
+      closures: { orderBy: { closedAt: "desc" } }
     }
   });
   if (!decl) return <NotFoundCard backHref={backHref} />;
+
+  // Names of the staff who closed / reopened it (their civil ID is shown when they are not on the investigators list).
+  const staffIds = [...new Set(decl.closures.flatMap((c) => [c.closedByCivilId, c.reopenedByCivilId].filter((x): x is string => !!x)))];
+  const staffNames = new Map(
+    staffIds.length
+      ? (await prisma.supervisor.findMany({ where: { civilId: { in: staffIds } }, select: { civilId: true, name: true } })).map((s) => [s.civilId, s.name] as const)
+      : []
+  );
+  const who = (civilId: string | null) => (civilId ? (staffNames.get(civilId) ? `${staffNames.get(civilId)} (${civilId})` : civilId) : "—");
 
   const hits = await findProximityHits(id);
 
@@ -455,6 +465,27 @@ export default async function AuditPageContent({
               </>
             )}
           </form>
+        </div>
+      )}
+
+      {decl.closures.length > 0 && (
+        <div className="card space-y-3 no-print">
+          <h2 className="text-lg font-bold text-gov-dark">سجل إغلاق المعاملة ({decl.closures.length})</h2>
+          <ul className="space-y-2">
+            {decl.closures.map((c) => (
+              <li key={c.id} className="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3 text-sm space-y-1">
+                <div>
+                  <span className="font-semibold text-gov-dark">أُغلقت</span> بتاريخ {fmtDate(c.closedAt)} — بواسطة {who(c.closedByCivilId)}
+                </div>
+                <div className="whitespace-pre-wrap text-gray-700">السبب: {c.comment || "—"}</div>
+                <div className="text-xs text-gray-600">
+                  {c.reopenedAt
+                    ? `أُعيد فتحها بتاريخ ${fmtDate(c.reopenedAt)} — بواسطة ${who(c.reopenedByCivilId)}`
+                    : "الإغلاق ساري حالياً"}
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

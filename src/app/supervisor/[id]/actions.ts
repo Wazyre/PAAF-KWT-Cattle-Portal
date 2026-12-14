@@ -344,9 +344,18 @@ export async function closeDeclaration(formData: FormData): Promise<void> {
   const returnTo = headReturn(formData, declarationId);
   if (!comment) redirect(`${returnTo}?closeError=1`);
 
-  await prisma.declaration.updateMany({
-    where: { id: declarationId, closedAt: null },
-    data: { closedAt: new Date(), closedByCivilId: session.civilId, closeComment: comment }
+  // The declaration carries the current closing; DeclarationClosure keeps the history (it survives a reopen).
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    const closed = await tx.declaration.updateMany({
+      where: { id: declarationId, closedAt: null },
+      data: { closedAt: now, closedByCivilId: session.civilId, closeComment: comment }
+    });
+    if (closed.count === 1) {
+      await tx.declarationClosure.create({
+        data: { declarationId, closedAt: now, closedByCivilId: session.civilId, comment }
+      });
+    }
   });
 
   revalidatePath(`/supervisor/${declarationId}`);

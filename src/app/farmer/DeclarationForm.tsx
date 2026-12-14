@@ -1,7 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
-import { useFormStatus } from "react-dom";
+import { useState, useRef, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { GATHERING_POINTS, ANIMAL_TYPES, MIN_SITE_DISTANCE_METERS } from "@/lib/constants";
 import { IconAlertTriangle } from "@/components/icons";
@@ -32,8 +31,7 @@ interface InitialData {
   animalGroups: InitialAnimalGroup[];
 }
 
-function SubmitButton({ isEditing }: { isEditing: boolean }) {
-  const { pending } = useFormStatus();
+function SubmitButton({ isEditing, pending }: { isEditing: boolean; pending: boolean }) {
   return (
     <button type="submit" className="btn-primary w-full sm:w-auto" disabled={pending}>
       {pending
@@ -129,6 +127,7 @@ export default function DeclarationForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [formErrors, setFormErrors] = useState<string[]>([]);
   const [serverError, setServerError] = useState("");
+  const [pending, startTransition] = useTransition();
   const resolveTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
   const resolveAborts = useRef<Record<string, AbortController>>({});
 
@@ -211,6 +210,16 @@ export default function DeclarationForm({
       setServerError(res.error);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
+  }
+
+  // Sent from onSubmit rather than through the form's `action` prop: React resets a form after its action finishes, which
+  // would blank the phone numbers and name whenever a check fails and the farmer has to correct something.
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(async () => {
+      await action(fd);
+    });
   }
 
   function update(mutator: (draft: AnimalTypeSection[]) => void) {
@@ -310,7 +319,7 @@ export default function DeclarationForm({
   );
 
   return (
-    <form action={action} noValidate className="space-y-5">
+    <form onSubmit={onSubmit} noValidate className="space-y-5">
       <input type="hidden" name="civilId" value={civilId} />
       {name && <input type="hidden" name="name" value={name} />}
       <input type="hidden" name="payload" value={payload} />
@@ -546,7 +555,7 @@ export default function DeclarationForm({
       })}
 
       <div className="card space-y-4">
-        <SubmitButton isEditing={isEditing} />
+        <SubmitButton isEditing={isEditing} pending={pending} />
         <p className="mt-2 text-xs text-gray-500">
           {isEditing
             ? "سيتم حفظ النسخة الحالية في سجل التغييرات قبل تطبيق التعديلات."

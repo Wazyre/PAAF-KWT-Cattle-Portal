@@ -79,15 +79,47 @@ export async function setAuditApproval(formData: FormData): Promise<void> {
   revalidatePath("/head-supervisor");
 }
 
-// Reopens a declaration that was closed early, so its audit can continue. The earlier closing comment is cleared.
+// Reopens a declaration that was closed early, so its audit can continue. The declaration's current closing fields are
+// cleared; the closing stays in DeclarationClosure, marked with who reopened it and when.
 export async function reopenDeclaration(formData: FormData): Promise<void> {
-  await requireRole("HEAD");
+  const session = await requireRole("HEAD");
   const declarationId = Number(formData.get("declarationId"));
   if (!Number.isInteger(declarationId)) return;
 
-  await prisma.declaration.updateMany({
-    where: { id: declarationId },
-    data: { closedAt: null, closedByCivilId: null, closeComment: null }
+  await prisma.$transaction(async (tx) => {
+    const decl = await tx.declaration.findUnique({
+      where: { id: declarationId },
+      select: { closedAt: true, closedByCivilId: true, closeComment: true }
+    });
+    if (!decl?.closedAt) return;
+
+    const now = new Date();
+    const open = await tx.declarationClosure.findFirst({
+      where: { declarationId, reopenedAt: null },
+      orderBy: { closedAt: "desc" }
+    });
+    if (open) {
+      await tx.declarationClosure.update({
+        where: { id: open.id },
+        data: { reopenedAt: now, reopenedByCivilId: session.civilId }
+      });
+    } else {
+      // Closed before the history existed: record that closing now so it is not lost.
+      await tx.declarationClosure.create({
+        data: {
+          declarationId,
+          closedAt: decl.closedAt,
+          closedByCivilId: decl.closedByCivilId ?? "",
+          comment: decl.closeComment ?? "",
+          reopenedAt: now,
+          reopenedByCivilId: session.civilId
+        }
+      });
+    }
+    await tx.declaration.update({
+      where: { id: declarationId },
+      data: { closedAt: null, closedByCivilId: null, closeComment: null }
+    });
   });
 
   revalidatePath(`/head-supervisor/${declarationId}`);
