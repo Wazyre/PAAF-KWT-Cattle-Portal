@@ -15,6 +15,8 @@ export interface ProcessResult {
   kept: ParsedReading[];
   parsedCount: number;
   discardedOutOfWindow: number;
+  /** Lines repeating a reading already in the file (same time, same chip), e.g. when two uploaded files overlap. */
+  duplicatesRemoved: number;
   invalidLines: number[];
   offendingChips: string[];
   hasSymbolFlag: boolean;
@@ -91,11 +93,21 @@ export function processChipFile(
     });
   });
 
+  // The same chip read at the same second twice is one reading (overlapping files); it must not count twice nor trip the proximity rule.
+  const seen = new Set<string>();
+  const unique = all.filter((r) => {
+    const key = `${r.ms}|${r.rawChip}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const duplicatesRemoved = all.length - unique.length;
+
   const inWindow =
     startMs !== undefined && endMs !== undefined
-      ? all.filter((r) => r.ms >= startMs && r.ms <= endMs)
-      : all;
-  const discardedOutOfWindow = all.length - inWindow.length;
+      ? unique.filter((r) => r.ms >= startMs && r.ms <= endMs)
+      : unique;
+  const discardedOutOfWindow = unique.length - inWindow.length;
 
   inWindow.sort((a, b) => a.ms - b.ms);
   const thresholdMs = PROXIMITY_SECONDS * 1000;
@@ -124,6 +136,7 @@ export function processChipFile(
     kept: inWindow,
     parsedCount,
     discardedOutOfWindow,
+    duplicatesRemoved,
     invalidLines,
     offendingChips: Array.from(offending),
     hasSymbolFlag,

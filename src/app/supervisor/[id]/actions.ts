@@ -49,7 +49,8 @@ export async function submitAudit(
 
   const decl = await prisma.declaration.findUnique({
     where: { id: declarationId },
-    include: { animalGroups: { include: { locations: true } } }
+    // Fixed order: audit results refer to a site by its position in this list.
+    include: { animalGroups: { orderBy: { id: "asc" }, include: { locations: { orderBy: { id: "asc" } } } } }
   });
   if (!decl) return { error: "المعاملة غير موجودة." };
   if (decl.closedAt) return { error: "هذه المعاملة مغلقة. يلزم إعادة فتحها من رئيس المفتشين قبل إضافة بيانات تدقيق." };

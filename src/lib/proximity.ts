@@ -5,7 +5,9 @@ import { PROXIMITY_METERS } from "./constants";
 
 export interface ProximityHit {
   distance: number;
-  thisLocationIndex: number;
+  /** The site of this declaration that is too close, numbered the way the audit form does: within its animal type. */
+  thisAnimalType: string;
+  thisSiteIndex: number;
   otherName: string;
   otherCivilId: string;
   otherDeclarationId: number;
@@ -24,11 +26,13 @@ export async function findProximityHits(
 ): Promise<ProximityHit[]> {
   const self = await prisma.declaration.findUnique({
     where: { id: declarationId },
-    include: { animalGroups: { include: { locations: true } } }
+    include: { animalGroups: { orderBy: { id: "asc" }, include: { locations: { orderBy: { id: "asc" } } } } }
   });
   if (!self) return [];
 
-  const selfLocations = self.animalGroups.flatMap((g) => g.locations);
+  const selfLocations = self.animalGroups.flatMap((g) =>
+    g.locations.map((location, siteIndex) => ({ ...location, animalType: g.animalType as string, siteIndex }))
+  );
 
   const others = await prisma.farmLocation.findMany({
     where: { animalGroup: { declarationId: { not: declarationId } } },
@@ -42,7 +46,7 @@ export async function findProximityHits(
   });
 
   const hits: ProximityHit[] = [];
-  selfLocations.forEach((mine, idx) => {
+  selfLocations.forEach((mine) => {
     for (const other of others) {
       const d = distanceMeters(
         { lat: mine.latitude, lng: mine.longitude },
@@ -51,7 +55,8 @@ export async function findProximityHits(
       if (d <= PROXIMITY_METERS) {
         hits.push({
           distance: d,
-          thisLocationIndex: idx,
+          thisAnimalType: mine.animalType,
+          thisSiteIndex: mine.siteIndex,
           otherName: other.animalGroup.declaration.name,
           otherCivilId: other.animalGroup.declaration.civilId,
           otherDeclarationId: other.animalGroup.declaration.id,

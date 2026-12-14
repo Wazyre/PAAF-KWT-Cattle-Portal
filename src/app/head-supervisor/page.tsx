@@ -25,6 +25,7 @@ type FarmerRow = {
   locationCount: number;
   totalChipped: number;
   progress: AuditProgress;
+  closed: boolean;
   approved: boolean;
 };
 
@@ -88,6 +89,11 @@ function FarmerTable({
               </td>
               <td className="border border-gray-300 px-3 py-2 text-center">
                 <AuditStatusBadge progress={row.progress} />
+                {row.closed && (
+                  <span className="mr-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                    مغلقة
+                  </span>
+                )}
                 {row.approved && (
                   <span className="mr-1 rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
                     معتمد
@@ -120,7 +126,8 @@ export default async function HeadSupervisorPage(props: {
       include: {
         animalGroups: {
           where: { animalType: selectedType },
-          include: { locations: true }
+          orderBy: { id: "asc" },
+          include: { locations: { orderBy: { id: "asc" } } }
         },
         audit: {
           select: { approvedAt: true, visitFailureReason: true, animalResults: { select: { animalType: true } } }
@@ -180,6 +187,7 @@ export default async function HeadSupervisorPage(props: {
         locationCount: locs.length,
         totalChipped,
         progress: auditProgress(decl.audit, selectedType, allLocs.length),
+        closed: !!decl.closedAt,
         approved: !!decl.audit?.approvedAt
       };
 

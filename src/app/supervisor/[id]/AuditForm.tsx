@@ -1,17 +1,15 @@
 "use client";
 // Multi-site audit form: location link, manual count, chip-file upload with live preview, and auto-derived violation reasons.
 
-import { useState, useRef } from "react";
-import { useFormStatus } from "react-dom";
+import { useState, useRef, useTransition } from "react";
 import { IconAlertTriangle } from "@/components/icons";
 import { submitAudit, checkScannedElsewhere } from "./actions";
 import { processChipFile } from "@/lib/chips";
 import { VISIT_FAILURE_REASONS } from "@/lib/constants";
 import type { ParsedReading } from "@/lib/chips";
 
-// Submit button bound to the audit form; reflects pending state via useFormStatus.
-function SubmitButton() {
-  const { pending } = useFormStatus();
+// Submit button of the audit form; disabled while the save is running.
+function SubmitButton({ pending }: { pending: boolean }) {
   return (
     <button type="submit" className="btn-primary" disabled={pending}>
       {pending ? "جارٍ الحفظ…" : "حفظ التدقيق"}
@@ -46,6 +44,7 @@ interface AnimalTypeSiteResult {
 type ChipPreviewState = {
   readings: ParsedReading[];
   invalidLineCount: number;
+  duplicateCount: number;
   fileCount: number;
 };
 
@@ -94,6 +93,7 @@ export default function AuditForm({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
   const formRef = useRef<HTMLFormElement>(null);
+  const [pending, startTransition] = useTransition();
   const [chipPreviews, setChipPreviews] = useState<Record<string, ChipPreviewState>>({});
   const [liveScannedElsewhere, setLiveScannedElsewhere] = useState<Record<string, number>>({});
 
@@ -137,7 +137,7 @@ export default function AuditForm({
     const result = processChipFile(merged, undefined, undefined, { skipProximity: key.startsWith("COWS_") });
     setChipPreviews(prev => ({
       ...prev,
-      [key]: { readings: result.kept, invalidLineCount: result.invalidLines.length, fileCount: files.length }
+      [key]: { readings: result.kept, invalidLineCount: result.invalidLines.length, duplicateCount: result.duplicatesRemoved, fileCount: files.length }
     }));
     // Cross-declaration check runs asynchronously; preview shows immediately above.
     const chipNumbers = [...new Set(result.kept.map(r => r.chipNumber))];
@@ -224,6 +224,16 @@ export default function AuditForm({
     if (res?.error) setServerError(res.error);
   }
 
+  // The form is sent from onSubmit rather than through the form's `action` prop: React resets a form after its action
+  // finishes, which would clear the chosen files and location links whenever the server reports a problem.
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    startTransition(async () => {
+      await action(fd);
+    });
+  }
+
   function handlePrint(url: string) {
     if (!formRef.current) { window.open(url, "_blank"); return; }
     const fd = new FormData(formRef.current);
@@ -239,7 +249,7 @@ export default function AuditForm({
     : `/supervisor/${declarationId}`;
 
   return (
-    <form ref={formRef} action={action} noValidate className="card space-y-5">
+    <form ref={formRef} onSubmit={onSubmit} noValidate className="card space-y-5">
       <h2 className="text-lg font-bold text-gov-dark">بيانات التدقيق</h2>
       <input type="hidden" name="declarationId" value={declarationId} />
       <input type="hidden" name="returnTo" value={returnToBase} />
@@ -390,6 +400,9 @@ export default function AuditForm({
                           {preview.invalidLineCount > 0 && (
                             <span className="text-amber-700 font-semibold">({preview.invalidLineCount} سطر غير صالح)</span>
                           )}
+                          {preview.duplicateCount > 0 && (
+                            <span className="text-gray-600">({preview.duplicateCount} قراءة مكررة مُستبعدة)</span>
+                          )}
                           {preview.readings.some(r => r.flaggedSymbol || r.flaggedProximity) && (
                             <span className="text-red-600 font-semibold">يوجد قراءات مُنبَّه عليها</span>
                           )}
@@ -531,7 +544,7 @@ export default function AuditForm({
       </fieldset>
 
       <div className="flex flex-wrap gap-3">
-        <SubmitButton />
+        <SubmitButton pending={pending} />
         {animalTypeFilter && (
           <button
             type="button"

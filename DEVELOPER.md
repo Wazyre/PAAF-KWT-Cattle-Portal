@@ -146,7 +146,7 @@ Relations: `animalGroups` (1..n), `audit` (0..1), `revisions` (1..n), `soloAssig
 
 **DeclarationRevision**: snapshot taken before overwriting an existing declaration. Stores prior `mobile` and the previous animal-groups/locations as a JSON blob. `changes` (JSON, nullable) holds what the resubmission changed relative to that snapshot (phone numbers, and per animal type the sites added, removed or edited; see `src/lib/revision-diff.ts`); it is null on revisions made before it existed.
 
-**Closing early:** `Declaration.closedAt`, `closedByCivilId` and `closeComment` are set by `closeDeclaration` (investigators and head investigators; the comment is mandatory). A closed declaration refuses new audit data (`submitAudit`) until the head investigator reopens it (`reopenDeclaration`, which clears the three fields). The investigator list shows a "مغلقة" badge.
+**Closing early:** `Declaration.closedAt`, `closedByCivilId` and `closeComment` are set by `closeDeclaration` (investigators and head investigators; the comment is mandatory). A closed declaration refuses new audit data (`submitAudit`) until the head investigator reopens it (`reopenDeclaration`, which clears the three fields). The investigator and head investigator lists show a "مغلقة" badge.
 
 **Numbers and the male limit:** `src/lib/digits.ts` turns Arabic-Indic and Persian digits (and ٫ ،) into ordinary ones, used by the farmer form, its server action, the API and phone/coordinate parsing, so the database only ever holds plain digits. The audit page warns when an animal type has more males than 5% of its heads, except that up to 100 heads the limit is 5 males (`maxAllowedMales` in `src/lib/heads.ts`).
 
@@ -515,7 +515,9 @@ Independently of the switches, a declaration whose audit has been started (an `A
 
 Loads a farmer list into the `Citizen` table (the identity lookup, so imported farmers are also the only ones who can register). CSV columns: 12-digit civil ID and an optional name; header row optional (without one the order is `civilId,name`); comma, semicolon or tab separated; Arabic-Indic digits are converted. Existing civil IDs are left unchanged. Any invalid row aborts the whole import unless `--skip-invalid` is passed. Imported farmers have no `Declaration` until they declare.
 
-**Export** — `npm run export -- <macro|all|list> [--dir <folder>]` (default folder `./exports`, git-ignored), or the buttons on the head-supervisor dashboard (`/api/export/<macro>`). Both use `src/lib/exports.ts`, so they always match.
+**Export** — `npm run export -- <macro|all|list> [--dir <folder>]` (default folder `./exports`, git-ignored), or the buttons on the head-supervisor dashboard (`/api/export/<macro>`). Both use `src/lib/exports.ts`, so they always match. The declaration, audit-data and master-list exports end with two columns, "مغلقة" and "سبب الإغلاق", for declarations closed early.
+
+**Audit sites** are referred to by position (`AuditAnimalResult.siteIndex` is the index in the animal group's locations), so every query that feeds the audit screens loads groups and locations ordered by `id`. Keep that order when adding a new query. Chip files are de-duplicated on import (the same chip at the same second counts once), and `ChipReading.chipNumber` is indexed for the "scanned elsewhere" lookup (run `npm run db:push`).
 
 | Macro            | Rows                                                                                          |
 | ---------------- | --------------------------------------------------------------------------------------------- |

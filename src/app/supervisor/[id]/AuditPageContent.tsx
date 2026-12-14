@@ -113,7 +113,8 @@ export default async function AuditPageContent({
   const decl = await prisma.declaration.findUnique({
     where: { id },
     include: {
-      animalGroups: { include: { locations: true } },
+      // Fixed order: audit results refer to a site by its position in this list.
+      animalGroups: { orderBy: { id: "asc" }, include: { locations: { orderBy: { id: "asc" } } } },
       audit: {
         include: {
           animalResults: {
@@ -294,7 +295,7 @@ export default async function AuditPageContent({
           <ul className="space-y-1 text-sm">
             {hits.map((h, i) => (
               <li key={i}>
-                الموقع رقم {h.thisLocationIndex + 1} ({h.thisLat.toFixed(6)},{" "}
+                {atLabel(h.thisAnimalType)} — الموقع رقم {h.thisSiteIndex + 1} ({h.thisLat.toFixed(6)},{" "}
                 {h.thisLng.toFixed(6)}) يبعد {h.distance.toFixed(2)} م عن المربّي{" "}
                 <strong>{h.otherName}</strong> — الرقم المدني{" "}
                 <strong>{h.otherCivilId}</strong> (معاملة {h.otherDeclarationId}) — موقعه (

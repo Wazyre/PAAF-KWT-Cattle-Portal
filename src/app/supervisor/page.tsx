@@ -129,7 +129,7 @@ export default async function SupervisorPage(props: {
     include: {
       soloDeclaration: {
         include: {
-          animalGroups: { include: { locations: true } },
+          animalGroups: { orderBy: { id: "asc" }, include: { locations: { orderBy: { id: "asc" } } } },
           audit: AUDIT_PROGRESS_SELECT
         }
       }
@@ -228,7 +228,8 @@ export default async function SupervisorPage(props: {
         include: {
           animalGroups: {
             where: { animalType: selectedType },
-            include: { locations: true }
+            orderBy: { id: "asc" },
+            include: { locations: { orderBy: { id: "asc" } } }
           },
           audit: AUDIT_PROGRESS_SELECT
         },

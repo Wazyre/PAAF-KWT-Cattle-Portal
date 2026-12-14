@@ -161,6 +161,8 @@ model ChipReading {
   animalResult AuditAnimalResult @relation(fields: [animalResultId], references: [id], onDelete: Cascade)
 
   @@index([animalResultId])
+  /// The "scanned elsewhere" check looks chips up across every audit.
+  @@index([chipNumber])
 }
 
 enum GatheringPoint {

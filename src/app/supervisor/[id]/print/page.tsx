@@ -35,10 +35,12 @@ export default async function PrintPage(props: {
   const decl = await prisma.declaration.findUnique({
     where: { id },
     include: {
-      animalGroups: { include: { locations: true } },
+      // Fixed order: audit results refer to a site by its position in this list.
+      animalGroups: { orderBy: { id: "asc" }, include: { locations: { orderBy: { id: "asc" } } } },
       audit: {
         include: {
           animalResults: {
+            orderBy: [{ animalType: "asc" }, { siteIndex: "asc" }],
             include: { readings: { orderBy: { readAt: "asc" } } }
           }
         }
@@ -70,7 +72,13 @@ export default async function PrintPage(props: {
   const offending = Array.from(
     new Set(
       allReadings
-        .filter((r) => r.flaggedSymbol || r.flaggedProximity)
+        .filter(
+          (r) =>
+            r.flaggedSymbol ||
+            r.flaggedProximity ||
+            r.flaggedMultipleChips ||
+            r.flaggedDoesntBelong
+        )
         .map((r) => r.rawChip)
     )
   );
@@ -101,13 +109,24 @@ export default async function PrintPage(props: {
 
       <DeclarationView decl={decl} />
 
+      {decl.closedAt && (
+        <div className="warn-box space-y-1 text-sm">
+          <div className="font-bold">أُغلقت هذه المعاملة قبل اكتمال التدقيق</div>
+          <div>
+            تاريخ الإغلاق: {fmt(decl.closedAt)}
+            {decl.closedByCivilId && <> — بواسطة الرقم المدني {decl.closedByCivilId}</>}
+          </div>
+          <div className="whitespace-pre-wrap">سبب الإغلاق: {decl.closeComment}</div>
+        </div>
+      )}
+
       {hits.length > 0 && (
         <div className="danger-box space-y-1">
           <div className="font-bold">تنبيه تقارب المواقع (≤ 5 أمتار):</div>
           <ul className="space-y-1 text-sm">
             {hits.map((h, i) => (
               <li key={i}>
-                الموقع {h.thisLocationIndex + 1} يبعد {h.distance.toFixed(2)} م
+                {animalTypeLabel(h.thisAnimalType)} — الموقع {h.thisSiteIndex + 1} يبعد {h.distance.toFixed(2)} م
                 عن {h.otherName} (مدني {h.otherCivilId} — معاملة{" "}
                 {h.otherDeclarationId})
               </li>
@@ -170,6 +189,21 @@ export default async function PrintPage(props: {
                   <div>
                     <div className="text-xs text-gray-500">إجمالي القراءات</div>
                     <div className="font-semibold">{ar.readings.length}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-gray-500">العدد المُصرَّح به</div>
+                    <div className="font-semibold">
+                      {decl.animalGroups.find((g) => g.animalType === ar.animalType)?.locations[ar.siteIndex]
+                        ?.chippedCount ?? "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-gray-500">العدد المحسوب يدوياً</div>
+                    <div className="font-semibold">{ar.manualCount ?? "—"}</div>
+                  </div>
+                  <div>
+                    <div className="text-xs text-gray-500">شرائح غير مسجلة باسم المربي</div>
+                    <div className="font-semibold">{ar.doesntBelongCount ?? 0}</div>
                   </div>
                 </div>
 

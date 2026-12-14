@@ -30,6 +30,13 @@ const flag = (v: boolean) => (v ? "نعم" : "");
 const fmtDate = (d: Date | null | undefined) =>
   d ? d.toISOString().replace("T", " ").slice(0, 19) : "";
 
+// Closed early by an investigator: yes/no and the reason that was given.
+const closedCols = (d: { closedAt: Date | null; closeComment: string | null }) => [
+  yesNo(!!d.closedAt),
+  d.closeComment ?? ""
+];
+const CLOSED_HEADERS = ["مغلقة", "سبب الإغلاق"];
+
 // Declarations with their locations (in a stable order) and the minimal audit data needed for status columns.
 const declarationInclude = {
   animalGroups: {
@@ -95,7 +102,8 @@ function declarationSummary(decls: Decl[]): ExportTable {
       "عدد المواقع",
       lowHeadHeader,
       "تاريخ الإقرار",
-      "آخر تعديل"
+      "آخر تعديل",
+      ...CLOSED_HEADERS
     ],
     rows: decls.map((d) => [
       d.id,
@@ -108,7 +116,8 @@ function declarationSummary(decls: Decl[]): ExportTable {
       d.animalGroups.reduce((n, g) => n + g.locations.length, 0),
       yesNo(d.lowHeadCount),
       fmtDate(d.createdAt),
-      fmtDate(d.updatedAt)
+      fmtDate(d.updatedAt),
+      ...closedCols(d)
     ])
   };
 }
@@ -197,7 +206,8 @@ async function auditData(): Promise<ExportTable> {
       a.visitFailureNote,
       yesNo(!!a.approvedAt),
       fmtDate(a.approvedAt),
-      fmtDate(a.createdAt)
+      fmtDate(a.createdAt),
+      ...closedCols(d)
     ];
     const head = [d.id, d.name, d.civilId];
 
@@ -247,7 +257,8 @@ async function auditData(): Promise<ExportTable> {
       "تفاصيل السبب (أخرى)",
       "معتمد",
       "تاريخ الاعتماد",
-      "تاريخ التدقيق"
+      "تاريخ التدقيق",
+      ...CLOSED_HEADERS
     ],
     rows
   };
@@ -320,11 +331,12 @@ async function allFarmers(): Promise<ExportTable> {
       "إجمالي الرؤوس",
       lowHeadHeader,
       "حالة التدقيق",
-      "معتمد"
+      "معتمد",
+      ...CLOSED_HEADERS
     ],
     rows: citizens.map((c) => {
       const d = byCivilId.get(c.civilId);
-      if (!d) return [c.name ?? "", c.civilId, "لم يُقرّ", "", "", "", "", ""];
+      if (!d) return [c.name ?? "", c.civilId, "لم يُقرّ", "", "", "", "", "", "", ""];
       const p = auditProgress(d);
       const status =
         p.audited === 0 ? "لم يُدقّق" : p.audited === p.total ? "مكتمل" : "جزئي";
@@ -336,7 +348,8 @@ async function allFarmers(): Promise<ExportTable> {
         totalHeads(d.animalGroups),
         yesNo(d.lowHeadCount),
         status,
-        yesNo(!!d.audit?.approvedAt)
+        yesNo(!!d.audit?.approvedAt),
+        ...closedCols(d)
       ];
     })
   };
