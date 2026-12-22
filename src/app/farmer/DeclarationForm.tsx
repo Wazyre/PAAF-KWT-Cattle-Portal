@@ -4,7 +4,7 @@ import { useState, useRef, useTransition } from "react";
 import dynamic from "next/dynamic";
 import { GATHERING_POINTS, ANIMAL_TYPES, MIN_SITE_DISTANCE_METERS } from "@/lib/constants";
 import { IconAlertTriangle } from "@/components/icons";
-import { isValidKuwaitMobile, KUWAIT_MOBILE_ERROR } from "@/lib/phone";
+import { isValidKuwaitMobile, isSameMobile, KUWAIT_MOBILE_ERROR, SAME_MOBILE_ERROR } from "@/lib/phone";
 import { submitDeclaration } from "./actions";
 import { distanceMeters } from "@/lib/geo";
 import { parseWholeNumber, toAsciiDigits } from "@/lib/digits";
@@ -141,6 +141,7 @@ export default function DeclarationForm({
     else if (!isValidKuwaitMobile(mobile)) fieldErrs.mobile = KUWAIT_MOBILE_ERROR;
 
     if (mobile2.trim() && !isValidKuwaitMobile(mobile2)) fieldErrs.mobile2 = KUWAIT_MOBILE_ERROR;
+    else if (mobile2.trim() && isSameMobile(mobile, mobile2)) fieldErrs.mobile2 = SAME_MOBILE_ERROR;
 
     const activeSections = sections.filter((s) => s.locations.length > 0);
     if (activeSections.length === 0) formErrs.push("يرجى إضافة موقع واحد على الأقل.");

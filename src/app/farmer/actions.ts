@@ -13,7 +13,7 @@ import {
   REGISTRATION_CLOSED_ERROR,
   UPDATES_CLOSED_ERROR
 } from "@/lib/access";
-import { isValidKuwaitMobile, KUWAIT_MOBILE_ERROR } from "@/lib/phone";
+import { isValidKuwaitMobile, isSameMobile, KUWAIT_MOBILE_ERROR, SAME_MOBILE_ERROR } from "@/lib/phone";
 import { GATHERING_POINTS, ANIMAL_TYPES } from "@/lib/constants";
 import { isLowHeadCount, totalHeads } from "@/lib/heads";
 import { diffDeclarations } from "@/lib/revision-diff";
@@ -73,6 +73,9 @@ export async function submitDeclaration(
   }
   if (mobile2 &&!isValidKuwaitMobile(mobile2)) {
     return { error: KUWAIT_MOBILE_ERROR };
+  }
+  if (mobile2 && isSameMobile(mobile, mobile2)) {
+    return { error: SAME_MOBILE_ERROR };
   }
 
   let parsed: unknown;

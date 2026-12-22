@@ -71,7 +71,7 @@ same rules, keeps the previous version of a declaration when it is edited, and r
 | 422 | VALIDATION_FAILED, LEGAL_ACCEPTANCE_REQUIRED, LOCATION_UNRESOLVED | See \`details[].path\` and \`details[].code\` |
 | 500 | INTERNAL_ERROR | Server fault (logged on the server) |
 
-Validation codes in \`details[].code\`: MOBILE_REQUIRED, INVALID_MOBILE, ANIMAL_GROUPS_REQUIRED, INVALID_ANIMAL_TYPE, DUPLICATE_ANIMAL_TYPE,
+Validation codes in \`details[].code\`: MOBILE_REQUIRED, INVALID_MOBILE, SAME_MOBILE, ANIMAL_GROUPS_REQUIRED, INVALID_ANIMAL_TYPE, DUPLICATE_ANIMAL_TYPE,
 LOCATIONS_REQUIRED, TOO_MANY_LOCATIONS, INVALID_LOCATION, INVALID_GATHERING_POINT, LOCATION_LINK_REQUIRED, LOCATION_UNRESOLVED,
 INVALID_COORDINATES, INVALID_COUNT, COUNT_MISMATCH, LOCATIONS_TOO_CLOSE, LEGAL_ACCEPTANCE_REQUIRED.
 `.trim();
@@ -363,7 +363,7 @@ export function openApiSpec() {
           required: ["mobile", "animalGroups"],
           properties: {
             mobile: { type: "string", pattern: KUWAIT_MOBILE_RE.source, example: "99123456", description: "The farmer's phone: 8 digits starting with 2, 5, 6 or 9 (a 965 / 00965 prefix is accepted)." },
-            mobile2: { type: "string", nullable: true, pattern: KUWAIT_MOBILE_RE.source, description: "Optional second phone." },
+            mobile2: { type: "string", nullable: true, pattern: KUWAIT_MOBILE_RE.source, description: "Optional second phone. Must differ from `mobile` (else 422 SAME_MOBILE)." },
             name: { type: "string", maxLength: 200, description: "The farmer's full name. Required for a first declaration when the farmer was loaded without a name; stored and used from then on." },
             animalGroups: { type: "array", minItems: 1, maxItems: animalTypes.length, items: ref("AnimalGroupInput"), description: "Only the animal types the farmer has; at most one group per type." },
             legal: { ...ref("LegalAcceptance"), description: "Required for a first declaration." }

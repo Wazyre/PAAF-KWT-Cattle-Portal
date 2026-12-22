@@ -17,5 +17,13 @@ export function isValidKuwaitMobile(input: string): boolean {
   return KUWAIT_MOBILE_RE.test(normalizeKuwaitMobile(input));
 }
 
+/** True when two entries are the same number once written the same way (spaces, +965 and Arabic digits do not make them different). */
+export function isSameMobile(a: string, b: string): boolean {
+  const x = normalizeKuwaitMobile(a);
+  return x !== "" && x === normalizeKuwaitMobile(b);
+}
+
+export const SAME_MOBILE_ERROR = "رقم الهاتف الإضافي يجب أن يختلف عن رقم الهاتف الشخصي.";
+
 export const KUWAIT_MOBILE_ERROR =
   "يرجى إدخال رقم هاتف كويتي صحيح مكوّن من 8 أرقام يبدأ بـ 2 أو 5 أو 6 أو 9.";

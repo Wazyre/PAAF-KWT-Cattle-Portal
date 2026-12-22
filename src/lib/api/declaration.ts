@@ -6,7 +6,7 @@ import type { AnimalType, GatheringPoint } from "@/generated/prisma/enums";
 import { prisma } from "../prisma";
 import { resolveIdentity, type ResolvedIdentity } from "../identity";
 import { AUDIT_STARTED_ERROR, isDeclarationLocked, isFeatureAllowed, REGISTRATION_CLOSED_ERROR, UPDATES_CLOSED_ERROR } from "../access";
-import { isValidKuwaitMobile, normalizeKuwaitMobile, KUWAIT_MOBILE_ERROR } from "../phone";
+import { isValidKuwaitMobile, normalizeKuwaitMobile, KUWAIT_MOBILE_ERROR, SAME_MOBILE_ERROR } from "../phone";
 import { ANIMAL_TYPES, GATHERING_POINTS, MIN_SITE_DISTANCE_METERS, animalTypeLabel } from "../constants";
 import { distanceMeters, resolveLocation } from "../geo";
 import { isLowHeadCount, totalHeads } from "../heads";
@@ -252,6 +252,7 @@ export async function parseDeclaration(body: unknown): Promise<DeclarationData> 
       bad("mobile2", "INVALID_MOBILE", KUWAIT_MOBILE_ERROR);
     } else {
       mobile2 = normalizeKuwaitMobile(body.mobile2);
+      if (mobile && mobile2 === mobile) bad("mobile2", "SAME_MOBILE", SAME_MOBILE_ERROR);
     }
   }
 
