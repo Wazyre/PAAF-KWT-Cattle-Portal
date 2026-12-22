@@ -16,7 +16,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { normalizeBase } from "./entry-link";
-import { buildPayload, sahelUrl, sendNotification } from "./sahel";
+import { buildPayload, sahelUrl, sendNotification, withReceiptLink, type Button } from "./sahel";
 import { renderBaseUrl, renderPdf } from "./receipt-pdf";
 
 export type AutoConfirmMode = "off" | "test" | "prod";
@@ -47,6 +47,19 @@ export interface ReceiptSnapshot {
 const MAX_ATTEMPTS = 5;
 const STALE_CLAIM_MS = 10 * 60_000;
 const SENT_LOG = "logs/sahel-sent.csv";
+
+/**
+ * How the receipt is offered in the message (SAHEL_RECEIPT_BUTTON in .env):
+ * - "link" (default): a Sahel link button, plus the address as a row of the message's table
+ * - "download": a Sahel document button (actionType "download"); NOT accepted by the Sahel notification service so far:
+ *   it returned success and then showed the farmer nothing, so use it only after testing on the Sahel test service
+ * - "none": only the address as a row of the table
+ */
+export type ReceiptButton = "link" | "download" | "none";
+export function receiptButton(): ReceiptButton {
+  const v = (process.env.SAHEL_RECEIPT_BUTTON ?? "").trim().toLowerCase();
+  return v === "download" || v === "none" ? v : "link";
+}
 
 export function autoConfirmMode(): AutoConfirmMode {
   const v = (process.env.SAHEL_AUTO_CONFIRM ?? "").trim().toLowerCase();
@@ -208,13 +221,17 @@ async function deliver(id: number, mode: "test" | "prod"): Promise<"sent" | "fai
   ensurePdf(id).catch((e: Error) => console.warn(`[receipts] PDF for receipt ${id} not made yet (it is tried again on first download): ${e.message}`));
 
   const link = receiptUrl(r.token);
-  const result = link
-    ? await sendNotification(sahelUrl(mode), buildPayload("confirmed", r.civilId, { type: "download", url: link }, {}), process.env.SAHEL_AUTH_HEADER)
-    : { ok: false, status: 0, detail: "PORTAL_URL is not set" };
+  const kind = receiptButton();
+  let result: { ok: boolean; status: number; detail: string } = { ok: false, status: 0, detail: "PORTAL_URL is not set" };
+  if (link) {
+    const button: Button | null = kind === "none" ? null : { type: kind, url: link };
+    const payload = buildPayload("confirmed", r.civilId, button, {});
+    result = await sendNotification(sahelUrl(mode), kind === "download" ? payload : withReceiptLink(payload, link), process.env.SAHEL_AUTH_HEADER);
+  }
 
   if (result.ok) {
     await prisma.declarationReceipt.update({ where: { id }, data: { status: "SENT", sentAt: new Date(), lastError: null } });
-    logSent(mode, r.civilId, "ok", `HTTP ${result.status} ${result.detail}`);
+    logSent(mode, r.civilId, "ok", `button=${kind} HTTP ${result.status} ${result.detail}`);
     return "sent";
   }
 
@@ -228,7 +245,7 @@ async function deliver(id: number, mode: "test" | "prod"): Promise<"sent" | "fai
       lastError: `${result.status ? `HTTP ${result.status} ` : ""}${result.detail}`.slice(0, 300)
     }
   });
-  logSent(mode, r.civilId, "failed", `HTTP ${result.status} ${result.detail}`);
+  logSent(mode, r.civilId, "failed", `button=${kind} HTTP ${result.status} ${result.detail}`);
   console.error(`[receipts] receipt ${id} not sent (attempt ${r.attempts}/${MAX_ATTEMPTS}${giveUp ? ", giving up" : `, retry in ${pauseMinutes} min`}): ${result.detail}`);
   return giveUp ? "failed" : "retrying";
 }

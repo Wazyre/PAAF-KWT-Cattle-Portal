@@ -2,7 +2,7 @@
 // but only when SAHEL_AUTO_CONFIRM is "test" or "prod"; otherwise nothing is started.
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs" || process.env.NEXT_PHASE === "phase-production-build") return;
-  const { autoConfirmMode, processReceipts } = await import("./lib/receipts");
+  const { autoConfirmMode, processReceipts, receiptButton } = await import("./lib/receipts");
   const mode = autoConfirmMode();
   if (mode === "off") return;
 
@@ -23,7 +23,7 @@ export async function register() {
       busy = false;
     }
   };
-  console.log(`[receipts] worker started: confirmations go to the Sahel ${mode.toUpperCase()} service.`);
+  console.log(`[receipts] worker started: confirmations go to the Sahel ${mode.toUpperCase()} service (receipt button: ${receiptButton()}).`);
   setTimeout(tick, 15_000).unref(); // give the server time to start answering (the PDF is made from the portal's own page)
   setInterval(tick, 30_000).unref();
 }

@@ -27,6 +27,7 @@ Message values (fill the [placeholders] of the template):
 
 Options:
   (default)           the button opens the self-declaration service in Sahel (actionType "service"; actionUrl "${SERVICE_ACTION_URL.test}" on the test service, "${SERVICE_ACTION_URL.prod}" on production)
+                      (the "confirmed" message never carries the service button: by default it is sent without any button; "visit-failed" and "support-suspended" never have a button at all; --link still adds a link button)
   --link              the button opens the portal through a signed sign-in link instead (needs ENTRY_LINK_SECRET and --base or PORTAL_URL)
   --no-link           send a link button with an EMPTY actionUrl (the button stays, it opens nothing); needs no secret or address
   --no-button         send without any button (empty actionButtonRequestList)

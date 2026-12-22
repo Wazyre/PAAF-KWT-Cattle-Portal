@@ -31,6 +31,8 @@ interface Template {
   labelEn: string;
   /** The message has no button at all. */
   noButton?: boolean;
+  /** The service button (the default of `npm run notify`) is never attached; a link or document button may still be. */
+  noServiceButton?: boolean;
 }
 
 const TEMPLATES: Record<TemplateId, Template> = {
@@ -74,7 +76,8 @@ const TEMPLATES: Record<TemplateId, Template> = {
       "Next Step": "Review and field-visit scheduling"
     },
     labelAr: "عرض التسجيل",
-    labelEn: "View Registration"
+    labelEn: "View Registration",
+    noServiceButton: true
   },
   reminder: {
     describe: "Reminder: not registered yet",
@@ -219,7 +222,7 @@ const UPDATE_NOTE_AR = "عند الرغبة في تحديث بيانات الإ�
 export function buildPayload(id: TemplateId, civilId: string, button: Button | null, params: SahelParams) {
   const t = TEMPLATES[id];
   const buttons =
-    !button || t.noButton
+    !button || t.noButton || (button.type === "service" && t.noServiceButton)
       ? []
       : button.type === "service"
         ? [{ actionType: "service", actionUrl: button.actionUrl }]
@@ -238,6 +241,18 @@ ${UPDATE_NOTE_AR}` : ""),
     isForSubscriber: true,
     notificationType: "livestock",
     actionButtonRequestList: buttons
+  };
+}
+
+/**
+ * Adds the receipt link to the message's data table as well as (or instead of) a button: it is always shown, whatever
+ * Sahel does with the button. Only the automatic confirmation uses it.
+ */
+export function withReceiptLink<T extends ReturnType<typeof buildPayload>>(payload: T, link: string): T {
+  return {
+    ...payload,
+    dataTableAr: { ...payload.dataTableAr, "رابط الإقرار (PDF)": link },
+    dataTableEn: { ...payload.dataTableEn, "Declaration Receipt (PDF)": link }
   };
 }
 

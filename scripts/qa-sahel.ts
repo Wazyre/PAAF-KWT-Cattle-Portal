@@ -1219,6 +1219,8 @@ const SAMPLE: Record<TemplateId, SahelParams> = {
   "support-suspended": {}
 };
 const NO_BUTTON: TemplateId[] = ["visit-failed", "support-suspended"];
+// Never carries the service button (the default of `npm run notify`); a link or document button is still allowed.
+const NO_SERVICE_BUTTON: TemplateId[] = ["confirmed"];
 
 async function section5(): Promise<void> {
   heading("5. Notifications into Sahel");
@@ -1266,8 +1268,14 @@ async function section5(): Promise<void> {
           assert(!p({ type: "service", actionUrl: "1254" }).bodyAr.includes("إعادة التسجيل"), "the update note must not be added without a button");
           return;
         }
-        eq(p({ type: "service", actionUrl: "1254" }).actionButtonRequestList, [{ actionType: "service", actionUrl: "1254" }], "service button");
-        eq(p({ type: "service", actionUrl: "802" }).actionButtonRequestList, [{ actionType: "service", actionUrl: "802" }], "production service button");
+        if (NO_SERVICE_BUTTON.includes(id)) {
+          eq(p({ type: "service", actionUrl: "1254" }).actionButtonRequestList, [], "service button must be dropped");
+          eq(p({ type: "service", actionUrl: "802" }).actionButtonRequestList, [], "production service button must be dropped");
+          assert(!p({ type: "service", actionUrl: "1254" }).bodyAr.includes("إعادة التسجيل"), "the update note must not be added without a button");
+        } else {
+          eq(p({ type: "service", actionUrl: "1254" }).actionButtonRequestList, [{ actionType: "service", actionUrl: "1254" }], "service button");
+          eq(p({ type: "service", actionUrl: "802" }).actionButtonRequestList, [{ actionType: "service", actionUrl: "802" }], "production service button");
+        }
         const link = p({ type: "link", url: "https://qa.example/?c=1&k=2" }).actionButtonRequestList;
         eq([link.length, link[0].actionType, link[0].actionUrl], [1, "link", "https://qa.example/?c=1&k=2"], "link button");
         assert(link[0].labelAr && link[0].labelEn, "link button has no labels");
@@ -1275,7 +1283,7 @@ async function section5(): Promise<void> {
         const pdf = p({ type: "download", url: "https://qa.example/r/abc" }).actionButtonRequestList;
         eq(pdf, [{ actionType: "download", actionUrl: "https://qa.example/r/abc", viewBag: "", labelAr: "عرض الإقرار (PDF)", labelEn: "View Declaration (PDF)" }], "document (PDF) button");
         eq(p(null).actionButtonRequestList, [], "no button");
-        assert(p({ type: "service", actionUrl: "1254" }).bodyAr.includes("إعادة التسجيل"), "the update note is missing with a button");
+        assert(p({ type: "link", url: "https://qa.example/x" }).bodyAr.includes("إعادة التسجيل"), "the update note is missing with a button");
         assert(!p(null).bodyAr.includes("إعادة التسجيل"), "the update note must not appear without a button");
       });
     }
@@ -1412,7 +1420,7 @@ async function section5(): Promise<void> {
     }
     await test(5, "Dry run sends nothing and shows the first message; the default button is the TEST service (1254)", async () => {
       mock.seen.length = 0;
-      const r = await run(["--template", "confirmed", ID, "--dry-run"]);
+      const r = await run(["--template", "register", "--deadline", "10", ID, "--dry-run"]);
       eq(r.code, 0, "exit code");
       assert(r.out.includes("TEST Sahel service"), "does not say TEST");
       eq(firstMessage(r.out).actionButtonRequestList, [{ actionType: "service", actionUrl: "1254" }], "button");
@@ -1420,7 +1428,7 @@ async function section5(): Promise<void> {
     });
     await test(5, "--prod without --yes only previews (button 802) and sends nothing", async () => {
       mock.seen.length = 0;
-      const r = await run(["--template", "confirmed", ID, "--prod"]);
+      const r = await run(["--template", "register", "--deadline", "10", ID, "--prod"]);
       eq(r.code, 0, "exit code");
       assert(r.out.includes("Add --yes"), "does not ask for --yes");
       eq(firstMessage(r.out).actionButtonRequestList, [{ actionType: "service", actionUrl: "802" }], "button");
@@ -1454,6 +1462,13 @@ async function section5(): Promise<void> {
       eq(firstMessage((await run(["--template", "confirmed", ID, "--no-button", "--dry-run"])).out).actionButtonRequestList, [], "--no-button");
       eq((await run(["--template", "confirmed", ID, "--no-link", "--no-button", "--dry-run"])).code, 1, "--no-link with --no-button");
       eq((await run(["--template", "confirmed", ID, "--link", "--no-button", "--dry-run"])).code, 1, "--link with --no-button");
+    });
+    await test(5, "\"confirmed\" sent by hand has no service button (and so no update note); an explicit --link still adds a button", async () => {
+      const plain = firstMessage((await run(["--template", "confirmed", ID, "--dry-run"])).out);
+      eq(plain.actionButtonRequestList, [], "default option");
+      assert(!plain.bodyAr.includes("إعادة التسجيل"), "update note without a button");
+      eq(firstMessage((await run(["--template", "confirmed", ID, "--prod"])).out).actionButtonRequestList, [], "production preview");
+      eq(firstMessage((await run(["--template", "confirmed", ID, "--link", "--dry-run"])).out).actionButtonRequestList[0].actionType, "link", "--link");
     });
     for (const id of NO_BUTTON) {
       await test(5, `"${id}" has no button even with the default (service) option`, async () => {
@@ -1587,7 +1602,7 @@ async function section5(): Promise<void> {
       eq(r.code, 0, `exit code (${r.out.slice(-200)})`);
       eq(mock.seen.length, 1, "requests");
       eq(mock.seen[0].path, "/prod/notify", "production address");
-      eq(mock.seen[0].body.actionButtonRequestList, [{ actionType: "service", actionUrl: "802" }], "production button");
+      eq(mock.seen[0].body.actionButtonRequestList, [], "the confirmed message has no service button, in production too");
       assert(logLines(cwd).some((l) => l.split(",")[1] === "prod" && l.split(",")[3] === A), "no prod line in the log");
     });
     await test(5, "--prod without --yes sends nothing at all", async () => {
