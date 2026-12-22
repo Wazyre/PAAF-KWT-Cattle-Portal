@@ -37,7 +37,7 @@ export default async function ReceiptPage(props: { params: Promise<{ token: stri
         <div className="danger-box text-sm">تم تقديم تحديث لاحق لهذا الإقرار. هذه النسخة تعرض البيانات كما وردت في تاريخ الاستلام المذكور أدناه.</div>
       )}
       <div className="no-print flex flex-wrap gap-3">
-        <a href={`/r/${token}/pdf`} className="btn-primary">عرض ملف PDF</a>
+        <a href={`/r/${token}/receipt.pdf`} className="btn-primary">عرض ملف PDF</a>
         <a href={`/r/${token}/pdf?download=1`} className="btn-secondary">تحميل الملف</a>
       </div>
       <ReceiptView snapshot={receipt.snapshot as unknown as ReceiptSnapshot} kind={receipt.kind} receivedAt={receipt.createdAt} />

@@ -1,6 +1,6 @@
 // Declaration receipts: when a farmer's declaration is saved (through the Sahel API or the portal) a receipt is queued; a
 // background worker then makes a PDF of the declaration as submitted and sends the "confirmed" Sahel notification whose
-// button opens the receipt page (/r/<token>), where the farmer can view or download the PDF.
+// link opens the receipt PDF directly (/r/<token>/receipt.pdf); the page /r/<token> shows the same receipt as HTML.
 //
 // Switched by SAHEL_AUTO_CONFIRM in .env: "off" (default, nothing happens), "test" (the Sahel test service, which accepts only
 // its own test civil ID) or "prod". The link needs PORTAL_URL. See README, "Receipts".
@@ -72,9 +72,10 @@ const positiveNumber = (raw: string | undefined, fallback: number) => {
 };
 
 /** The address of the receipt page, as written in the notification. */
+/** The address put in the Sahel message: the PDF itself. PACI does not allow Sahel to send people to a portal page, so no page in between. */
 export function receiptUrl(token: string, baseOverride?: string): string | null {
   const base = baseOverride?.trim() || process.env.PORTAL_URL?.trim();
-  return base ? `${normalizeBase(base)}/r/${token}` : null;
+  return base ? `${normalizeBase(base)}/r/${token}/receipt.pdf` : null;
 }
 
 // ---------------------------------------------------------------- queueing
