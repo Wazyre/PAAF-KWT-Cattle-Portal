@@ -141,7 +141,19 @@ async function call(method: string, p: string, o: CallOpts = {}): Promise<Res> {
   if (o.raw !== undefined) body = o.raw;
   else if (o.body !== undefined) body = JSON.stringify(o.body);
   if (body !== undefined) headers["Content-Type"] = "application/json";
-  const res = await fetch(`${BASE}/api/v1${p}`, { method, headers, body, signal: AbortSignal.timeout(o.timeoutMs ?? 60_000) });
+  const url = `${BASE}/api/v1${p}`;
+  const send = () => fetch(url, { method, headers, body, signal: AbortSignal.timeout(o.timeoutMs ?? 60_000) });
+  let res: Response;
+  try {
+    res = await send();
+  } catch (e) {
+    // A connection that the server closed while it sat idle (keep-alive) fails once with "fetch failed"; a second try on a fresh connection tells a real outage apart.
+    const code = ((e as { cause?: { code?: string } }).cause?.code ?? "") as string;
+    if ((e as Error).name !== "TypeError" || !/^(UND_ERR_SOCKET|ECONNRESET|EPIPE|UND_ERR_CLOSED)$/.test(code)) {
+      throw new Error(`${(e as Error).message}${code ? ` (${code})` : ""} while calling ${method} ${p}`, { cause: e });
+    }
+    res = await send();
+  }
   const text = await res.text();
   let json: any = null;
   try {
@@ -728,9 +740,18 @@ async function section4(): Promise<void> {
     invalid(await put(phoneFarmer, upd({ mobile2: "123" })), "INVALID_MOBILE", "mobile2");
     invalid(await put(phoneFarmer, upd({ mobile2: 55123456 })), "INVALID_MOBILE", "mobile2");
   });
-  await observe(4, "mobile2 equal to mobile", async () => {
-    const res = await put(phoneFarmer, upd({ mobile: "99123456", mobile2: "99123456" }));
-    return `HTTP ${res.status}: ${res.status === 200 ? "accepted (no rule against it). Confirm with PAAF that this is intended." : "refused"}`;
+  for (const [label, mobile, mobile2] of [
+    ["the same digits", "99123456", "99123456"],
+    ["the same number written with +965 and spaces", "99123456", "+965 9912 3456"],
+    ["the same number with 00965", "99123456", "00965 99123456"],
+    ["the same number in Arabic digits", "99123456", "٩٩١٢٣٤٥٦"]
+  ] as Array<[string, string, string]>) {
+    await test(4, `mobile2 equal to mobile (${label}) -> 422 SAME_MOBILE at mobile2`, async () => {
+      invalid(await put(phoneFarmer, upd({ mobile, mobile2 })), "SAME_MOBILE", "mobile2");
+    });
+  }
+  await test(4, "mobile2 that differs from mobile in the last digit is accepted", async () => {
+    eq(success(await put(phoneFarmer, upd({ mobile: "99123456", mobile2: "99123457" }))).declaration.mobile2, "99123457", "stored mobile2");
   });
 
   // ---- 4.5 legal acceptance
@@ -821,9 +842,8 @@ async function section4(): Promise<void> {
     success(await put(countFarmer, upd({ animalGroups: [group("SHEEP_GOATS", [loc(0, { chippedCount: LOW_HEAD_THRESHOLD, males: 2 })])] })));
     eq((await dbDecl(countFarmer))!.lowHeadCount, false, `lowHeadCount at ${LOW_HEAD_THRESHOLD}`);
   });
-  await observe(4, "Male limit at submit (50 males among 100 heads)", async () => {
-    const res = await put(countFarmer, upd({ animalGroups: [group("SHEEP_GOATS", [loc(0, { chippedCount: 100, males: 50 })])] }));
-    return `HTTP ${res.status}: ${res.status === 200 ? "accepted. The 5% / 5-male limit is only an audit warning (as documented). Confirm with PAAF." : "refused"}`;
+  await test(4, "Male limit is not enforced at submit (50 males among 100 heads is accepted; it is only an audit warning)", async () => {
+    success(await put(countFarmer, upd({ animalGroups: [group("SHEEP_GOATS", [loc(0, { chippedCount: 100, males: 50 })])] })), 200);
   });
 
   // ---- 4.7 gathering point, link and coordinates
@@ -870,9 +890,20 @@ async function section4(): Promise<void> {
     const l = success(await put(id, neu({ animalGroups: [group("SHEEP_GOATS", [loc(0, { locationLink: "https://maps.google.com/?q=x", latitude: 29.5, longitude: 48.1 })])] })), 201).declaration.animalGroups[0].locations[0];
     eq([l.latitude, l.longitude], [29.5, 48.1], "latitude / longitude");
   });
-  await observe(4, "Valid coordinates with a meaningless link text", async () => {
-    const res = await put(await farmer(), neu({ animalGroups: [group("SHEEP_GOATS", [loc(0, { locationLink: "hello", latitude: 29.5, longitude: 48.1 })])] }));
-    return `HTTP ${res.status}: ${res.status === 201 ? 'accepted. The link text is not checked when coordinates are sent ("hello" is stored).' : "refused"}`;
+  await test(4, "Coordinates sent with link text: only useful text is stored (a web link or coordinates); anything else is replaced by the coordinates", async () => {
+    const id = await farmer();
+    const stored = async (text: string, lat: number, lng: number, status: number) =>
+      success(await put(id, neu({ animalGroups: [group("SHEEP_GOATS", [loc(0, { locationLink: text, latitude: lat, longitude: lng })])] })), status).declaration.animalGroups[0].locations[0];
+    eq((await stored("hello", 29.5, 48.1, 201)).locationLink, "29.500000, 48.100000", 'meaningless text "hello"');
+    eq((await stored("near the big tree", 29.5, 48.1, 200)).locationLink, "29.500000, 48.100000", "a sentence without coordinates");
+    eq((await stored("https://maps.app.goo.gl/AbCdEf123", 29.5, 48.1, 200)).locationLink, "https://maps.app.goo.gl/AbCdEf123", "a map link is kept as sent");
+    eq((await stored("Dropped pin https://maps.app.goo.gl/AbCdEf123", 29.5, 48.1, 200)).locationLink, "https://maps.app.goo.gl/AbCdEf123", "words around a map link are dropped, the link is kept");
+    eq((await stored("29.5, 48.1", 29.5, 48.1, 200)).locationLink, "29.5, 48.1", "coordinates written as text are kept as sent");
+    const again = await put(id, upd({ animalGroups: [group("SHEEP_GOATS", [loc(0, { locationLink: "29.5, 48.1", latitude: 29.5, longitude: 48.1 })])] }));
+    eq(success(again, 200).result, "UNCHANGED", "sending the same thing again");
+    const hello = { animalGroups: [group("SHEEP_GOATS", [loc(0, { locationLink: "hello", latitude: 29.5, longitude: 48.1 })])] };
+    success(await put(id, upd(hello)), 200);
+    eq(success(await put(id, upd(hello)), 200).result, "UNCHANGED", "the same meaningless text sent twice is not a change");
   });
   await observe(4, "Coordinates outside Kuwait (0, 0)", async () => {
     const res = await put(await farmer(), neu({ animalGroups: [group("SHEEP_GOATS", [loc(0, { locationLink: "0, 0", latitude: 0, longitude: 0 })])] }));
@@ -1131,10 +1162,11 @@ function startMock(): Promise<{ url: string; seen: Seen[]; byCivil: Map<string, 
 const TSX_CLI = path.join(ROOT, "node_modules", "tsx", "dist", "cli.mjs");
 const NOTIFY = path.join(ROOT, "scripts", "sahel-notify.ts");
 const AR_MONTHS = ["يناير", "فبراير", "مارس", "أبريل", "مايو", "يونيو", "يوليو", "أغسطس", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"];
-const dateInDays = (days: number) => {
+const EN_MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const dateInDays = (days: number, months = AR_MONTHS) => {
   const d = new Date();
   d.setDate(d.getDate() + days);
-  return `${d.getDate()} ${AR_MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+  return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
 };
 const tmpDirs: string[] = [];
 const freshDir = () => {
@@ -1178,10 +1210,10 @@ const logLines = (cwd: string) => {
 };
 
 const SAMPLE: Record<TemplateId, SahelParams> = {
-  register: { deadline: "25 ديسمبر 2026" },
+  register: { deadline: "25 ديسمبر 2026", deadlineEn: "25 December 2026" },
   confirmed: {},
-  reminder: { deadline: "25 ديسمبر 2026" },
-  "final-warning": { deadline: "25 ديسمبر 2026" },
+  reminder: { deadline: "25 ديسمبر 2026", deadlineEn: "25 December 2026" },
+  "final-warning": { deadline: "25 ديسمبر 2026", deadlineEn: "25 December 2026" },
   "field-visit": { date: "الأحد 3 يناير 2027", start: "08:00", end: "12:00", updatePeriod: "3 أيام" },
   "visit-failed": { date: "3 يناير 2027", reason: "لم يتم العثور على المربي" },
   "support-suspended": {}
@@ -1245,10 +1277,24 @@ async function section5(): Promise<void> {
         assert(!p(null).bodyAr.includes("إعادة التسجيل"), "the update note must not appear without a button");
       });
     }
-    await observe(5, "Spelling of the link-button labels", async () => {
+    await test(5, "Spelling of the link-button labels (تحديث الإقرار الذاتي)", async () => {
       const labels = TEMPLATE_IDS.map((id) => (buildPayload(id, "1", { type: "link", url: "x" }, SAMPLE[id]) as any).actionButtonRequestList[0]?.labelAr).filter(Boolean) as string[];
+      assert(labels.length > 0, "no link button has a label");
       const typo = labels.filter((l) => l.includes("اللإ"));
-      return typo.length ? `typo in: ${typo.join(" | ")} (should be "تحديث الإقرار الذاتي"). Shown only on --link buttons.` : `labels look fine: ${labels.join(" | ")}`;
+      assert(typo.length === 0, `typo in: ${typo.join(" | ")}`);
+      assert(labels.includes("تحديث الإقرار الذاتي"), `the field-visit label is not "تحديث الإقرار الذاتي": ${labels.join(" | ")}`);
+    });
+    await test(5, "The English text and English table use the English deadline; the Arabic ones keep the Arabic date", async () => {
+      const p = buildPayload("register", "287101505009", { type: "service", actionUrl: "1254" }, { deadline: "25 ديسمبر 2026", deadlineEn: "25 December 2026" }) as any;
+      assert(p.bodyEn.includes("no later than 25 December 2026"), `bodyEn: ${p.bodyEn.slice(0, 200)}`);
+      eq(p.dataTableEn["Registration Deadline"], "25 December 2026", "English table");
+      assert(!/[؀-ۿ]/.test(p.bodyEn) && !/[؀-ۿ]/.test(JSON.stringify(p.dataTableEn)), "Arabic characters in the English text or table");
+      assert(p.bodyAr.includes("25 ديسمبر 2026"), "bodyAr lost the Arabic date");
+      eq(p.dataTableAr["آخر موعد للتسجيل"], "25 ديسمبر 2026", "Arabic table");
+    });
+    await test(5, "Without an English deadline the English text falls back to the one given (nothing is left unfilled)", async () => {
+      const p = buildPayload("register", "287101505009", null, { deadline: "25 December 2026" }) as any;
+      assert(p.bodyEn.includes("25 December 2026") && !/\{\w+\}/.test(JSON.stringify(p)), "fallback failed");
     });
 
     // ---- 5.2 what happens with each Sahel reply
@@ -1354,19 +1400,14 @@ async function section5(): Promise<void> {
         eq(r.code, 0, "exit code");
         const m = firstMessage(r.out);
         const want = dateInDays(days);
+        const wantEn = dateInDays(days, EN_MONTHS);
         assert(m.bodyAr.includes(want), `bodyAr lacks "${want}"`);
-        assert(m.bodyEn.includes(want), `bodyEn lacks "${want}"`);
-        eq(m.dataTableAr["آخر موعد للتسجيل"], want, "data table date");
+        assert(m.bodyEn.includes(wantEn), `bodyEn lacks "${wantEn}"`);
+        eq(m.dataTableAr["آخر موعد للتسجيل"], want, "Arabic data table date");
+        eq(m.dataTableEn["Registration Deadline"], wantEn, "English data table date");
+        assert(!/[؀-ۿ]/.test(m.bodyEn) && !/[؀-ۿ]/.test(JSON.stringify(m.dataTableEn)), "Arabic characters in the English text or table");
       });
     }
-
-    await observe(5, "The deadline in the ENGLISH text", async () => {
-      const m = firstMessage((await run(["--template", "register", "--deadline", "10", ID, "--dry-run"])).out);
-      const arabic = /[؀-ۿ]/.test(m.bodyEn) || Object.values(m.dataTableEn).some((v) => /[؀-ۿ]/.test(String(v)));
-      return arabic
-        ? `English text reads: "${(/no later than [^.]*\./.exec(m.bodyEn) ?? [""])[0]}" - the date is written with an Arabic month name. Confirm that is acceptable, or send an English date for the English text.`
-        : "the English text carries an English date";
-    });
     await test(5, "Dry run sends nothing and shows the first message; the default button is the TEST service (1254)", async () => {
       mock.seen.length = 0;
       const r = await run(["--template", "confirmed", ID, "--dry-run"]);
@@ -1439,12 +1480,6 @@ async function section5(): Promise<void> {
       const file = path.join(dir, "ids.csv");
       fs.writeFileSync(file, ["civil_id,name", "287101505009,Ali", "", "287101505010;Omar", "287101505011\tSalem", "287101505009,duplicate", "   287101505012   "].join("\r\n"));
       eq(count((await dry(["--file", file])).out), 4, "people");
-    });
-    await observe(5, "--file lines with Arabic-Indic digits", async () => {
-      const file = path.join(dir, "arabic.csv");
-      fs.writeFileSync(file, ["٢٨٧١٠١٥٠٥٠٠٩", "287101505010"].join("\n"));
-      const r = await dry(["--file", file]);
-      return `${count(r.out)} person counted out of 2 lines: an ID written with Arabic digits is ${count(r.out) === 1 ? "silently skipped" : "read"}.`;
     });
     await test(5, "Typed IDs and a --file are combined", async () => {
       const file = path.join(dir, "more.csv");
@@ -1564,6 +1599,7 @@ async function section5(): Promise<void> {
       mock.seen.length = 0;
       await cli(["--template", "register", "--deadline", "10", "--delay", "0", A], { cwd, mock });
       assert(mock.seen[0].body.bodyAr.includes(dateInDays(10)), "date missing in bodyAr");
+      assert(mock.seen[0].body.bodyEn.includes(dateInDays(10, EN_MONTHS)), "English date missing in bodyEn");
     });
 
     // ---- 5.5 optional: the real Sahel TEST service
