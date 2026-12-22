@@ -140,7 +140,9 @@ export async function resolveLocation(input: string): Promise<LatLng | null> {
  */
 export function usefulLocationLink(link: string, lat: number, lng: number): string {
   const text = link.trim();
-  if (/^https?:\/\/\S+$/i.test(text) || parseLatLng(text)) return text;
+  // Also kept as sent: a percent-encoded link, and a coordinate pair separated only by a space. The Sahel service accepts both
+  // and reads the declaration back after saving, so rewriting them would look to it like the save had failed.
+  if (/^https?(:\/\/|%3a%2f%2f)\S+$/i.test(text) || /^-?\d{1,3}(\.\d+)?[\s,]+-?\d{1,3}(\.\d+)?$/.test(text) || parseLatLng(text)) return text;
   // A shared location often arrives as "Dropped pin https://maps.app.goo.gl/...": keep the link, drop the words around it.
   const embedded = /https?:\/\/\S+/i.exec(text);
   if (embedded) return embedded[0];
