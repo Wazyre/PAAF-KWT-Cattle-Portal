@@ -192,7 +192,15 @@ export function missingParams(id: TemplateId, params: SahelParams): (keyof Sahel
 }
 
 /** What the button does when tapped: opens the self-declaration service inside Sahel, or opens a link (an empty url keeps the button but opens nothing). */
-export type Button = { type: "service"; actionUrl: string } | { type: "link"; url: string };
+export type Button = { type: "service"; actionUrl: string } | { type: "link"; url: string } | { type: "download"; url: string };
+
+/**
+ * Sahel's button that opens a document (an https address) in the app. The self-declaration service itself uses
+ * actionType "download" for its PDF (see paaf-self-declaration, legalPdfDownloadAction); the plain "link" type is not shown by Sahel.
+ * The same label as the service's own PDF button.
+ */
+const DOWNLOAD_LABEL_AR = "عرض الإقرار (PDF)";
+const DOWNLOAD_LABEL_EN = "View Declaration (PDF)";
 
 /** actionUrl of the service button: the Sahel service that holds the self-declaration. It differs between the test and production services. */
 export const SERVICE_ACTION_URL = { test: "1254", prod: "802" };
@@ -215,7 +223,9 @@ export function buildPayload(id: TemplateId, civilId: string, button: Button | n
       ? []
       : button.type === "service"
         ? [{ actionType: "service", actionUrl: button.actionUrl }]
-        : [{ actionType: "link", actionUrl: button.url, viewBag: "", labelAr: t.labelAr, labelEn: t.labelEn }];
+        : button.type === "download"
+          ? [{ actionType: "download", actionUrl: button.url, viewBag: "", labelAr: DOWNLOAD_LABEL_AR, labelEn: DOWNLOAD_LABEL_EN }]
+          : [{ actionType: "link", actionUrl: button.url, viewBag: "", labelAr: t.labelAr, labelEn: t.labelEn }];
   // The English text and table show the deadline with an English month when one is given.
   const paramsEn: SahelParams = { ...params, deadline: params.deadlineEn?.trim() || params.deadline };
   return {
@@ -228,18 +238,6 @@ ${UPDATE_NOTE_AR}` : ""),
     isForSubscriber: true,
     notificationType: "livestock",
     actionButtonRequestList: buttons
-  };
-}
-
-/**
- * Adds the receipt link to the message's data table as well as to its button: Sahel may not display an external-link button,
- * and the table row is always shown. Only the automatic confirmation uses it.
- */
-export function withReceiptLink<T extends ReturnType<typeof buildPayload>>(payload: T, link: string): T {
-  return {
-    ...payload,
-    dataTableAr: { ...payload.dataTableAr, "رابط الإقرار (PDF)": link },
-    dataTableEn: { ...payload.dataTableEn, "Declaration Receipt (PDF)": link }
   };
 }
 

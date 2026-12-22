@@ -1272,6 +1272,8 @@ async function section5(): Promise<void> {
         eq([link.length, link[0].actionType, link[0].actionUrl], [1, "link", "https://qa.example/?c=1&k=2"], "link button");
         assert(link[0].labelAr && link[0].labelEn, "link button has no labels");
         eq(p({ type: "link", url: "" }).actionButtonRequestList[0].actionUrl, "", "empty link keeps the button with an empty url");
+        const pdf = p({ type: "download", url: "https://qa.example/r/abc" }).actionButtonRequestList;
+        eq(pdf, [{ actionType: "download", actionUrl: "https://qa.example/r/abc", viewBag: "", labelAr: "عرض الإقرار (PDF)", labelEn: "View Declaration (PDF)" }], "document (PDF) button");
         eq(p(null).actionButtonRequestList, [], "no button");
         assert(p({ type: "service", actionUrl: "1254" }).bodyAr.includes("إعادة التسجيل"), "the update note is missing with a button");
         assert(!p(null).bodyAr.includes("إعادة التسجيل"), "the update note must not appear without a button");

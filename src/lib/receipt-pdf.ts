@@ -23,8 +23,8 @@ const CANDIDATES = [
 /** Browsers to try, best first: PDF_BROWSER from .env alone when it is set, else every Edge / Chrome found. */
 export function findBrowsers(): string[] {
   const chosen = process.env.PDF_BROWSER?.trim();
-  if (chosen) return existsSync(chosen) ? [chosen] : [];
-  return CANDIDATES.filter((p) => existsSync(p));
+  if (chosen) return existsSync(/*turbopackIgnore: true*/ chosen) ? [chosen] : [];
+  return CANDIDATES.filter((p) => existsSync(/*turbopackIgnore: true*/ p));
 }
 
 /** Where the portal can be reached from this computer (the browser loads the receipt page from here). */
@@ -47,8 +47,9 @@ function explain(e: RunFailure, stdout: string, stderr: string): string {
 function run(browser: string, headless: string, dir: string, url: string): Promise<Buffer> {
   const out = path.join(dir, "receipt.pdf");
   return new Promise<Buffer>((resolve, reject) => {
+    // turbopackIgnore: the browser path is only known at run time; without this the build traces the whole project into the server bundle.
     execFile(
-      browser,
+      /*turbopackIgnore: true*/ browser,
       [
         headless,
         "--disable-gpu",

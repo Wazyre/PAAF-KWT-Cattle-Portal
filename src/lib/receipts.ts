@@ -16,7 +16,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { normalizeBase } from "./entry-link";
-import { buildPayload, sahelUrl, sendNotification, withReceiptLink } from "./sahel";
+import { buildPayload, sahelUrl, sendNotification } from "./sahel";
 import { renderBaseUrl, renderPdf } from "./receipt-pdf";
 
 export type AutoConfirmMode = "off" | "test" | "prod";
@@ -209,7 +209,7 @@ async function deliver(id: number, mode: "test" | "prod"): Promise<"sent" | "fai
 
   const link = receiptUrl(r.token);
   const result = link
-    ? await sendNotification(sahelUrl(mode), withReceiptLink(buildPayload("confirmed", r.civilId, { type: "link", url: link }, {}), link), process.env.SAHEL_AUTH_HEADER)
+    ? await sendNotification(sahelUrl(mode), buildPayload("confirmed", r.civilId, { type: "download", url: link }, {}), process.env.SAHEL_AUTH_HEADER)
     : { ok: false, status: 0, detail: "PORTAL_URL is not set" };
 
   if (result.ok) {
@@ -243,7 +243,7 @@ export async function processReceipts(): Promise<RunSummary> {
   const portal = process.env.PORTAL_URL?.trim();
   if (!portal) return { ...summary, skipped: "PORTAL_URL is not set" };
   // The receipt holds the farmer's name, civil ID, phone and coordinates: on the production service it may only travel over https.
-  // (Sahel also tends not to show a button that opens a plain http address.)
+  // (Sahel also needs an https address for a document button.)
   if (mode === "prod" && !normalizeBase(portal).startsWith("https://")) {
     const message = `PORTAL_URL is ${portal}: receipt links must be https:// addresses (for example https://selfdeclaration.paaf.gov.kw), so nothing is sent.`;
     if (lastHttpWarning !== message) console.error(`[receipts] ${message}`);
