@@ -17,6 +17,7 @@ import { isValidKuwaitMobile, isSameMobile, KUWAIT_MOBILE_ERROR, SAME_MOBILE_ERR
 import { GATHERING_POINTS, ANIMAL_TYPES } from "@/lib/constants";
 import { isLowHeadCount, totalHeads } from "@/lib/heads";
 import { diffDeclarations } from "@/lib/revision-diff";
+import { queueReceiptSafely } from "@/lib/receipts";
 import { parseWholeNumber, toAsciiDigits } from "@/lib/digits";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -215,6 +216,7 @@ export async function submitDeclaration(
       }
     });
 
+    await queueReceiptSafely(existing.id, "UPDATED");
     redirect(`/farmer/success/${existing.id}?updated=1`);
   } else {
     const declaration = await prisma.declaration.create({
@@ -233,6 +235,7 @@ export async function submitDeclaration(
       }
     });
 
+    await queueReceiptSafely(declaration.id, "CREATED");
     redirect(`/farmer/success/${declaration.id}`);
   }
 }

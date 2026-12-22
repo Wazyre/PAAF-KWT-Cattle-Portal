@@ -197,6 +197,13 @@ export type Button = { type: "service"; actionUrl: string } | { type: "link"; ur
 /** actionUrl of the service button: the Sahel service that holds the self-declaration. It differs between the test and production services. */
 export const SERVICE_ACTION_URL = { test: "1254", prod: "802" };
 
+/** The Sahel notification endpoint of the test or the production service (addresses can be changed in .env). */
+export function sahelUrl(mode: "test" | "prod"): string {
+  return mode === "prod"
+    ? process.env.SAHEL_URL_PROD || "http://192.168.1.71:8080/sahel/prod/notifications/single"
+    : process.env.SAHEL_URL_TEST || "http://192.168.1.71:8080/sahel/notifications/single";
+}
+
 /** Last line of the Arabic text of every message that carries the button: updating the declaration means going through the service again. */
 const UPDATE_NOTE_AR = "عند الرغبة في تحديث بيانات الإقرار، يتعين على المُقِرّ إعادة التسجيل من جديد.";
 

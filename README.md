@@ -169,6 +169,16 @@ Both accept `--dry-run`. The head investigator can also add or remove investigat
   `--deadline` is a number of days from today: `--deadline 10` puts the date ten days ahead in the message, written as day, full Arabic month, year (for example `12 ديسمبر 2026`).
 
   Who gets it: civil IDs on the command line, `--file ids.txt`, `--unregistered` (citizens in the database without a declaration) or `--registered`. `--link` puts each person's signed sign-in link in the button instead of the service button (needs `ENTRY_LINK_SECRET` and `PORTAL_URL` or `--base`), `--no-link` sends a link button with an empty `actionUrl`, and `--no-button` sends no button at all. Nothing goes to the production service without both `--prod` and `--yes`. Every send is recorded in `logs\sahel-sent.csv`, and a person who already received a message is skipped on a repeat run unless you pass `--resend`; five failures in a row stop the run. Settings in `.env`: `ENTRY_LINK_SECRET`, `PORTAL_URL` (the address in the links), and optionally `SAHEL_URL_TEST`, `SAHEL_URL_PROD`, `SAHEL_AUTH_HEADER`.
+- **Automatic confirmation with a PDF receipt.** When a declaration is saved (through the Sahel API or the portal form) the portal can send the farmer the "confirmed" Sahel message by itself, with a button that opens a receipt page (`https://<portal>/r/<token>`) showing the declaration as received and a PDF of it (view or download). Off by default; switch it on in `.env`:
+
+  ```
+  SAHEL_AUTO_CONFIRM=test     # or prod; "off" (or unset) does nothing
+  PORTAL_URL=https://selfdeclaration.paaf.gov.kw
+  ```
+
+  How it behaves: the confirmation goes out about a minute after the save (`SAHEL_CONFIRM_DELAY_SECONDS`, default 60), so a farmer who corrects something straight away gets one message with the final data; an identical resubmission sends nothing; a failed send is retried (2, 4, 8, 16 minutes, then it is marked failed). The receipt holds the declaration as it was at that moment; a later edit does not change an older receipt, whose page then says a newer version exists. The link is a long random key, needs no sign-in, is not indexed, and expires after `RECEIPT_LINK_DAYS` (default 180). Deleting a declaration (`reset:declaration`) deletes its receipts. The PDF is made by printing the receipt page with Microsoft Edge or Google Chrome on the server (found automatically, or set `PDF_BROWSER` to its full path; Docker mode has no browser, so install Chromium in the image first). If the PDF cannot be made, the message is still sent and the PDF is made on the first download.
+
+  Run `npm run db:push` once (new table; the service does it on start). Operate with `npm run receipts -- status` (waiting, sent, failed and the latest problems), `run`, `send-now <civil id>`, `retry <civil id>` or `retry --all`. `test` mode uses the Sahel test service, which only accepts its own test civil ID, so any other farmer's message fails there. Messages sent this way are also written to `logs\sahel-sent.csv`, so a later `npm run notify -- --template confirmed` skips those people. The message text is the agreed "confirmed" text for new and updated declarations alike; an update-specific wording needs PAAF's approved text.
 - **The Auth reply.** PACI answers `{SubmitResult, HasIdentity, Erorr, CivilID}` ("Erorr" is their spelling). When the request is submitted, `SubmitResult` holds the request id (a GUID) and `CivilID` is the civil number. `HasIdentity` false shows "no digital identity", and `SubmitResult` false shows "could not send". The server log records these values and only the first 8 characters of the id.
 
 Settings in `.env` (all optional):
@@ -180,6 +190,7 @@ Settings in `.env` (all optional):
 | `PACI_AUTH_HEADER`     | A credential header if PACI requires one, as `Name: value`.                                          |
 | `PORTAL_URL`           | Address put in the Sahel links, e.g. `https://selfdeclaration.paaf.gov.kw` (`npm run notify`).        |
 | `SAHEL_URL_TEST`, `SAHEL_URL_PROD`, `SAHEL_AUTH_HEADER` | The Sahel notification service addresses (defaults are PAAF's) and an optional `Name: value` header. |
+| `SAHEL_AUTO_CONFIRM`, `SAHEL_CONFIRM_DELAY_SECONDS`, `RECEIPT_LINK_DAYS`, `PDF_BROWSER`, `RECEIPT_RENDER_URL` | Automatic confirmation with a PDF receipt: `off` / `test` / `prod`, seconds to wait before sending, days the link works, the browser that makes the PDF, and the address that browser uses to reach the portal (default `http://127.0.0.1:<PORT>`). |
 | `ENTRY_LINK_SECRET`    | Secret that signs the sign-in links for Sahel notifications (`npm run make:links`).                  |
 | `TLS_CERT_FILE`, `TLS_KEY_FILE` (or `TLS_PFX_FILE`, `TLS_PFX_PASSPHRASE`) | Certificate files; when set, the Windows service serves HTTPS on port 443 (`HTTPS_PORT`). |
 | `PACI_RESULT_URL`      | The e-services `paciCall` address (default: PAAF's).                                                 |

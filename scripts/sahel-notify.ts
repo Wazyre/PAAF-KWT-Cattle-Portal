@@ -3,10 +3,10 @@
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { entryLinkSecret, entryLinkUrl } from "../src/lib/entry-link";
-import { SAHEL_SUCCESS_CODE, SERVICE_ACTION_URL, TEMPLATE_IDS, buildPayload, type Button, describeTemplate, missingParams, sendNotification, type SahelParams, type TemplateId } from "../src/lib/sahel";
+import { SAHEL_SUCCESS_CODE, SERVICE_ACTION_URL, TEMPLATE_IDS, buildPayload, sahelUrl, type Button, describeTemplate, missingParams, sendNotification, type SahelParams, type TemplateId } from "../src/lib/sahel";
 
-const TEST_URL = process.env.SAHEL_URL_TEST || "http://192.168.1.71:8080/sahel/notifications/single";
-const PROD_URL = process.env.SAHEL_URL_PROD || "http://192.168.1.71:8080/sahel/prod/notifications/single";
+const TEST_URL = sahelUrl("test");
+const PROD_URL = sahelUrl("prod");
 const SENT_LOG = "logs/sahel-sent.csv";
 
 const USAGE = `

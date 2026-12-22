@@ -19,6 +19,7 @@ import {
   LEGAL_SECTIONS,
   LEGAL_VERSION
 } from "../legal";
+import { queueReceiptSafely } from "../receipts";
 import { ApiFailure, type ApiIssue } from "./errors";
 import type { ApiClientIdentity } from "./auth";
 
@@ -451,7 +452,10 @@ export interface SaveArgs {
 export async function saveDeclaration(args: SaveArgs): Promise<{ kind: SaveKind; declaration: DeclarationRow }> {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await saveOnce(args);
+      const saved = await saveOnce(args);
+      // The farmer gets a confirmation (with a PDF) from Sahel; an identical resubmission has nothing new to confirm.
+      if (saved.kind !== "UNCHANGED") await queueReceiptSafely(saved.declaration.id, saved.kind);
+      return saved;
     } catch (e) {
       // Two first-time submissions raced: the other one won, so this one is now an update. Run again.
       if (isUniqueViolation(e) && attempt === 0) continue;

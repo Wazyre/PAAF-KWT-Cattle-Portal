@@ -17,6 +17,7 @@
     "import:staff": "tsx scripts/import-staff.ts",
     "make:links": "tsx scripts/make-links.ts",
     "notify": "tsx scripts/sahel-notify.ts",
+    "receipts": "tsx scripts/receipts.ts",
     "qa:sahel": "tsx scripts/qa-sahel.ts",
     "check:herders": "tsx scripts/check-site-herders.ts",
     "api:clients": "tsx scripts/api-clients.ts",

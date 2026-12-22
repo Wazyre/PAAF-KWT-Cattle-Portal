@@ -1,0 +1,264 @@
+// Declaration receipts: when a farmer's declaration is saved (through the Sahel API or the portal) a receipt is queued; a
+// background worker then makes a PDF of the declaration as submitted and sends the "confirmed" Sahel notification whose
+// button opens the receipt page (/r/<token>), where the farmer can view or download the PDF.
+//
+// Switched by SAHEL_AUTO_CONFIRM in .env: "off" (default, nothing happens), "test" (the Sahel test service, which accepts only
+// its own test civil ID) or "prod". The link needs PORTAL_URL. See README, "Receipts".
+//
+// Design notes
+// - Queueing happens after the declaration is committed and can never make a save fail; it logs and moves on.
+// - A new submission replaces a receipt that has not been sent yet (SAHEL_CONFIRM_DELAY_SECONDS, default 60), so a farmer who
+//   corrects something straight away gets one message, with the final data. An identical resubmission queues nothing.
+// - The PDF is made before sending but never blocks it: the receipt page works without it, and the PDF is then made on first download.
+// - Failed sends are retried with a growing pause, up to MAX_ATTEMPTS.
+import { createHash, randomBytes } from "node:crypto";
+import { appendFileSync, mkdirSync } from "node:fs";
+import type { Prisma } from "@/generated/prisma/client";
+import { prisma } from "./prisma";
+import { normalizeBase } from "./entry-link";
+import { buildPayload, sahelUrl, sendNotification } from "./sahel";
+import { renderBaseUrl, renderPdf } from "./receipt-pdf";
+
+export type AutoConfirmMode = "off" | "test" | "prod";
+export type ReceiptKind = "CREATED" | "UPDATED";
+
+export interface ReceiptLocation {
+  gatheringPoint: string;
+  latitude: number;
+  longitude: number;
+  locationLink: string;
+  chippedCount: number;
+  males: number;
+  females: number;
+  numTenders: number;
+}
+
+/** The declaration as it was when the receipt was made. */
+export interface ReceiptSnapshot {
+  transactionId: number;
+  civilId: string;
+  name: string;
+  mobile: string;
+  mobile2: string | null;
+  createdAt: string;
+  groups: Array<{ animalType: string; locations: ReceiptLocation[] }>;
+}
+
+const MAX_ATTEMPTS = 5;
+const STALE_CLAIM_MS = 10 * 60_000;
+const SENT_LOG = "logs/sahel-sent.csv";
+
+export function autoConfirmMode(): AutoConfirmMode {
+  const v = (process.env.SAHEL_AUTO_CONFIRM ?? "").trim().toLowerCase();
+  return v === "test" || v === "prod" ? v : "off";
+}
+
+const positiveNumber = (raw: string | undefined, fallback: number) => {
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 && raw?.trim() ? n : fallback;
+};
+
+/** The address of the receipt page, as written in the notification. */
+export function receiptUrl(token: string): string | null {
+  const base = process.env.PORTAL_URL?.trim();
+  return base ? `${normalizeBase(base)}/r/${token}` : null;
+}
+
+// ---------------------------------------------------------------- queueing
+
+const DECLARATION_INCLUDE = {
+  animalGroups: { orderBy: { id: "asc" }, include: { locations: { orderBy: { id: "asc" } } } }
+} as const;
+
+function snapshotOf(d: {
+  id: number;
+  civilId: string;
+  name: string;
+  mobile: string;
+  mobile2: string | null;
+  createdAt: Date;
+  animalGroups: Array<{ animalType: string; locations: ReceiptLocation[] }>;
+}): ReceiptSnapshot {
+  return {
+    transactionId: d.id,
+    civilId: d.civilId,
+    name: d.name,
+    mobile: d.mobile,
+    mobile2: d.mobile2,
+    createdAt: d.createdAt.toISOString(),
+    groups: d.animalGroups.map((g) => ({
+      animalType: g.animalType,
+      locations: g.locations.map((l) => ({
+        gatheringPoint: l.gatheringPoint,
+        latitude: l.latitude,
+        longitude: l.longitude,
+        locationLink: l.locationLink,
+        chippedCount: l.chippedCount,
+        males: l.males,
+        females: l.females,
+        numTenders: l.numTenders
+      }))
+    }))
+  };
+}
+
+/**
+ * Queues the confirmation for a declaration that was just saved. Does nothing when the feature is off.
+ * Never throws: a problem here must not turn a saved declaration into an error for the farmer.
+ */
+export async function queueReceiptSafely(declarationId: number, kind: ReceiptKind): Promise<void> {
+  if (autoConfirmMode() === "off") return;
+  try {
+    const d = await prisma.declaration.findUnique({ where: { id: declarationId }, include: DECLARATION_INCLUDE });
+    if (!d) return;
+    const snapshot = snapshotOf(d);
+    const contentHash = createHash("sha256").update(JSON.stringify(snapshot), "utf8").digest("hex");
+
+    const latest = await prisma.declarationReceipt.findFirst({
+      where: { civilId: d.civilId, status: { in: ["PENDING", "SENDING", "SENT"] } },
+      orderBy: { id: "desc" },
+      select: { contentHash: true }
+    });
+    if (latest?.contentHash === contentHash) return; // nothing new to confirm
+
+    const now = Date.now();
+    await prisma.$transaction([
+      prisma.declarationReceipt.updateMany({
+        where: { civilId: d.civilId, status: "PENDING" },
+        data: { status: "SKIPPED", lastError: "replaced by a newer submission" }
+      }),
+      prisma.declarationReceipt.create({
+        data: {
+          token: randomBytes(32).toString("base64url"),
+          declarationId: d.id,
+          civilId: d.civilId,
+          kind,
+          snapshot: snapshot as unknown as Prisma.InputJsonValue,
+          contentHash,
+          sendAfter: new Date(now + positiveNumber(process.env.SAHEL_CONFIRM_DELAY_SECONDS, 60) * 1000),
+          expiresAt: new Date(now + positiveNumber(process.env.RECEIPT_LINK_DAYS, 180) * 86_400_000)
+        }
+      })
+    ]);
+    console.log(`[receipts] queued ${kind.toLowerCase()} confirmation for transaction ${d.id}.`);
+  } catch (e) {
+    console.error(`[receipts] could not queue the confirmation for transaction ${declarationId}:`, e);
+  }
+}
+
+// ---------------------------------------------------------------- PDF
+
+const inflight = new Map<number, Promise<Buffer>>();
+
+/** The receipt's PDF: the stored one, or made now from the receipt page (and stored). */
+export function ensurePdf(receiptId: number): Promise<Buffer> {
+  const running = inflight.get(receiptId);
+  if (running) return running;
+  const job = (async () => {
+    const row = await prisma.declarationReceipt.findUnique({ where: { id: receiptId }, select: { pdf: true, token: true } });
+    if (!row) throw new Error("receipt not found");
+    if (row.pdf) return Buffer.from(row.pdf);
+    const pdf = await renderPdf(`${renderBaseUrl()}/r/${row.token}`);
+    await prisma.declarationReceipt.update({ where: { id: receiptId }, data: { pdf: new Uint8Array(pdf) } });
+    return pdf;
+  })().finally(() => inflight.delete(receiptId));
+  inflight.set(receiptId, job);
+  return job;
+}
+
+// ---------------------------------------------------------------- sending
+
+export interface RunSummary {
+  sent: number;
+  failed: number;
+  retrying: number;
+  skipped?: string;
+}
+
+function logSent(mode: string, civilId: string, status: string, detail: string) {
+  // Same file and layout as `npm run notify`, so a manual "confirmed" run skips people who already got this one.
+  try {
+    mkdirSync("logs", { recursive: true });
+    appendFileSync(SENT_LOG, `${new Date().toISOString()},${mode},confirmed,${civilId},${status},${detail.replace(/[,\r\n]+/g, " ").slice(0, 120)}\n`);
+  } catch (e) {
+    console.error("[receipts] could not write", SENT_LOG, e);
+  }
+}
+
+async function claim(id: number): Promise<boolean> {
+  const now = new Date();
+  const { count } = await prisma.declarationReceipt.updateMany({
+    where: {
+      id,
+      OR: [
+        { status: "PENDING", sendAfter: { lte: now } },
+        { status: "SENDING", claimedAt: { lt: new Date(now.getTime() - STALE_CLAIM_MS) } }
+      ]
+    },
+    data: { status: "SENDING", claimedAt: now, attempts: { increment: 1 } }
+  });
+  return count === 1;
+}
+
+async function deliver(id: number, mode: "test" | "prod"): Promise<"sent" | "failed" | "retrying"> {
+  const r = await prisma.declarationReceipt.findUnique({ where: { id }, select: { token: true, civilId: true, attempts: true } });
+  if (!r) return "failed";
+
+  try {
+    await ensurePdf(id);
+  } catch (e) {
+    console.warn(`[receipts] PDF for receipt ${id} not made yet (it will be made on first download): ${(e as Error).message}`);
+  }
+
+  const link = receiptUrl(r.token);
+  const result = link
+    ? await sendNotification(sahelUrl(mode), buildPayload("confirmed", r.civilId, { type: "link", url: link }, {}), process.env.SAHEL_AUTH_HEADER)
+    : { ok: false, status: 0, detail: "PORTAL_URL is not set" };
+
+  if (result.ok) {
+    await prisma.declarationReceipt.update({ where: { id }, data: { status: "SENT", sentAt: new Date(), lastError: null } });
+    logSent(mode, r.civilId, "ok", `HTTP ${result.status} ${result.detail}`);
+    return "sent";
+  }
+
+  const giveUp = r.attempts >= MAX_ATTEMPTS;
+  const pauseMinutes = Math.min(2 ** r.attempts, 30);
+  await prisma.declarationReceipt.update({
+    where: { id },
+    data: {
+      status: giveUp ? "FAILED" : "PENDING",
+      sendAfter: new Date(Date.now() + pauseMinutes * 60_000),
+      lastError: `${result.status ? `HTTP ${result.status} ` : ""}${result.detail}`.slice(0, 300)
+    }
+  });
+  logSent(mode, r.civilId, "failed", `HTTP ${result.status} ${result.detail}`);
+  console.error(`[receipts] receipt ${id} not sent (attempt ${r.attempts}/${MAX_ATTEMPTS}${giveUp ? ", giving up" : `, retry in ${pauseMinutes} min`}): ${result.detail}`);
+  return giveUp ? "failed" : "retrying";
+}
+
+/** Sends every receipt that is due. Safe to run from several places at once: each receipt is claimed before it is handled. */
+export async function processReceipts(): Promise<RunSummary> {
+  const summary: RunSummary = { sent: 0, failed: 0, retrying: 0 };
+  const mode = autoConfirmMode();
+  if (mode === "off") return { ...summary, skipped: "SAHEL_AUTO_CONFIRM is off" };
+  if (!process.env.PORTAL_URL?.trim()) return { ...summary, skipped: "PORTAL_URL is not set" };
+
+  const now = new Date();
+  const due = await prisma.declarationReceipt.findMany({
+    where: {
+      OR: [
+        { status: "PENDING", sendAfter: { lte: now } },
+        { status: "SENDING", claimedAt: { lt: new Date(now.getTime() - STALE_CLAIM_MS) } }
+      ]
+    },
+    orderBy: { id: "asc" },
+    take: 20,
+    select: { id: true }
+  });
+  for (const { id } of due) {
+    if (!(await claim(id))) continue;
+    summary[await deliver(id, mode)]++;
+    await new Promise((r) => setTimeout(r, 300));
+  }
+  return summary;
+}

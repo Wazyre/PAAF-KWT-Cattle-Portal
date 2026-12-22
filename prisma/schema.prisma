@@ -60,7 +60,46 @@ model Declaration {
   audit           Audit?
   revisions       DeclarationRevision[]
   closures        DeclarationClosure[]
+  receipts        DeclarationReceipt[]
   soloAssignments Assignment[]          @relation("SoloAssignment")
+}
+
+enum ReceiptStatus {
+  PENDING  // waiting for its send time, or for a retry
+  SENDING  // a worker has taken it
+  SENT     // the Sahel notification was accepted
+  FAILED   // gave up after the maximum number of attempts (see lastError)
+  SKIPPED  // replaced by a newer submission before it was sent
+}
+
+/// One "your declaration was received" confirmation for the farmer: the declaration exactly as submitted, the PDF made from it,
+/// and the progress of the Sahel notification that carries a link to it. Written when a declaration is saved (Sahel API or portal);
+/// a background worker sends it (see src/lib/receipts.ts). The random `token` is the key in the link, so it must stay secret.
+model DeclarationReceipt {
+  id            Int           @id @default(autoincrement())
+  token         String        @unique
+  declarationId Int
+  civilId       String
+  /// CREATED (first declaration) or UPDATED
+  kind          String
+  /// The declaration as submitted (see ReceiptSnapshot in src/lib/receipts.ts); later edits do not change it.
+  snapshot      Json
+  /// SHA-256 of the content, to avoid a second confirmation for an identical resubmission.
+  contentHash   String
+  pdf           Bytes?
+  status        ReceiptStatus @default(PENDING)
+  attempts      Int           @default(0)
+  lastError     String?
+  createdAt     DateTime      @default(now())
+  sendAfter     DateTime
+  claimedAt     DateTime?
+  sentAt        DateTime?
+  expiresAt     DateTime
+
+  declaration Declaration @relation(fields: [declarationId], references: [id], onDelete: Cascade)
+
+  @@index([status, sendAfter])
+  @@index([civilId])
 }
 
 model DeclarationRevision {
