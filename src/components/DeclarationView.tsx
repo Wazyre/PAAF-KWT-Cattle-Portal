@@ -1,5 +1,6 @@
 // Read-only renderer for a declaration's animal groups and farm locations (shared by audit screen and print page).
 import { gatheringPointLabel, animalTypeLabel } from "@/lib/constants";
+import { buildSites, siteKey, totalHerders } from "@/lib/sites";
 
 interface FarmLocation {
   gatheringPoint: string;
@@ -33,6 +34,9 @@ export default function DeclarationView({
 }: {
   decl: DeclarationData;
 }) {
+  // Herders are asked once per place, but stored on every animal type at that place: count each place once.
+  const sites = buildSites(decl.animalGroups);
+  const siteByKey = new Map(sites.map((s) => [s.key, s]));
   return (
     <div className="card space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -49,6 +53,8 @@ export default function DeclarationView({
         <Field label="الرقم المدني" value={decl.civilId} />
         <Field label="رقم الهاتف" value={decl.mobile} />
         {decl.mobile2 && <Field label="رقم هاتف إضافي" value={decl.mobile2} />}
+        <Field label="عدد المواقع (المكان الواحد مرة واحدة)" value={String(sites.length)} />
+        <Field label="إجمالي الرعاة (كل موقع مرة واحدة)" value={String(totalHerders(sites))} />
       </div>
 
       <div className="space-y-3">
@@ -61,7 +67,11 @@ export default function DeclarationView({
               {animalTypeLabel(g.animalType)}
             </h3>
 
-            {g.locations.map((loc, li) => (
+            {g.locations.map((loc, li) => {
+              const site = siteByKey.get(siteKey(loc));
+              const shared = site !== undefined && site.animalTypes.length > 1;
+              const others = site ? site.animalTypes.filter((t) => t !== g.animalType).map(animalTypeLabel).join("، ") : "";
+              return (
               <div key={li} className="space-y-2">
                 {g.locations.length > 1 && (
                   <div className="text-sm font-semibold text-gray-600">
@@ -116,14 +126,21 @@ export default function DeclarationView({
                           {loc.females}
                         </td>
                         <td className="border border-gray-300 px-2 py-1">
-                          {loc.numTenders}
+                          {shared ? site.herders : loc.numTenders}
+                          {shared && (
+                            <div className="text-[11px] font-normal text-gray-500">
+                              لنفس الموقع مع: {others}
+                              {site.pattern === "different" && " (الأرقام مختلفة، المعتمد الأعلى)"}
+                            </div>
+                          )}
                         </td>
                       </tr>
                     </tbody>
                   </table>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         ))}
       </div>

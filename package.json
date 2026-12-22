@@ -18,6 +18,7 @@
     "make:links": "tsx scripts/make-links.ts",
     "notify": "tsx scripts/sahel-notify.ts",
     "qa:sahel": "tsx scripts/qa-sahel.ts",
+    "check:herders": "tsx scripts/check-site-herders.ts",
     "api:clients": "tsx scripts/api-clients.ts",
     "superuser": "tsx scripts/superuser.ts",
     "remove:people": "tsx scripts/remove-people.ts",
