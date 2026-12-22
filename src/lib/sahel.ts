@@ -10,6 +10,8 @@ const SAHEL_CONTACT = "22255776";
 /** Values that fill the [placeholders] of a message. */
 export interface SahelParams {
   deadline?: string;
+  /** The deadline written with an English month, used in the English text and English data table. Falls back to `deadline`. */
+  deadlineEn?: string;
   date?: string;
   start?: string;
   end?: string;
@@ -143,7 +145,7 @@ const TEMPLATES: Record<TemplateId, Template> = {
       "Information Update Period": "{updatePeriod}",
       "Contact Channel": SAHEL_CONTACT
     },
-    labelAr: "تحديث اللإقرار الذاتي",
+    labelAr: "تحديث الإقرار الذاتي",
     labelEn: "Update Self-Declaration"
   },
   "visit-failed": {
@@ -207,13 +209,15 @@ export function buildPayload(id: TemplateId, civilId: string, button: Button | n
       : button.type === "service"
         ? [{ actionType: "service", actionUrl: button.actionUrl }]
         : [{ actionType: "link", actionUrl: button.url, viewBag: "", labelAr: t.labelAr, labelEn: t.labelEn }];
+  // The English text and table show the deadline with an English month when one is given.
+  const paramsEn: SahelParams = { ...params, deadline: params.deadlineEn?.trim() || params.deadline };
   return {
     subscriberCivilId: civilId,
     bodyAr: fill(t.bodyAr, params) + (buttons.length ? `
 ${UPDATE_NOTE_AR}` : ""),
-    bodyEn: fill(t.bodyEn, params),
+    bodyEn: fill(t.bodyEn, paramsEn),
     ...(t.dataTableAr && { dataTableAr: fillAll(t.dataTableAr, params) }),
-    ...(t.dataTableEn && { dataTableEn: fillAll(t.dataTableEn, params) }),
+    ...(t.dataTableEn && { dataTableEn: fillAll(t.dataTableEn, paramsEn) }),
     isForSubscriber: true,
     notificationType: "livestock",
     actionButtonRequestList: buttons
