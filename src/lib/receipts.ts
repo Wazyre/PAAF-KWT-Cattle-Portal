@@ -72,8 +72,8 @@ const positiveNumber = (raw: string | undefined, fallback: number) => {
 };
 
 /** The address of the receipt page, as written in the notification. */
-export function receiptUrl(token: string): string | null {
-  const base = process.env.PORTAL_URL?.trim();
+export function receiptUrl(token: string, baseOverride?: string): string | null {
+  const base = baseOverride?.trim() || process.env.PORTAL_URL?.trim();
   return base ? `${normalizeBase(base)}/r/${token}` : null;
 }
 
@@ -157,6 +157,67 @@ export async function queueReceiptSafely(declarationId: number, kind: ReceiptKin
   } catch (e) {
     console.error(`[receipts] could not queue the confirmation for transaction ${declarationId}:`, e);
   }
+}
+
+// ---------------------------------------------------------------- by hand
+
+export interface IssuedReceipt {
+  id: number | null; // null in a preview
+  url: string;
+  reused: boolean;
+}
+
+/**
+ * A receipt for the farmer's latest declaration, for a confirmation sent by hand (`npm run notify -- --template confirmed --receipt`).
+ * Reuses the last SENT receipt when the declaration has not changed since, otherwise makes a new one. It is stored as SENT, so the
+ * automatic worker never sends it a second time. Returns null when the person has no declaration. A preview writes nothing.
+ */
+export async function issueManualReceipt(civilId: string, opts: { base?: string; preview?: boolean } = {}): Promise<IssuedReceipt | null> {
+  const d = await prisma.declaration.findUnique({ where: { civilId }, include: DECLARATION_INCLUDE });
+  if (!d) return null;
+  const snapshot = snapshotOf(d);
+  const contentHash = createHash("sha256").update(JSON.stringify(snapshot), "utf8").digest("hex");
+  const now = Date.now();
+
+  const same = await prisma.declarationReceipt.findFirst({
+    where: { civilId, status: "SENT", contentHash, expiresAt: { gt: new Date(now + 30 * 86_400_000) } },
+    orderBy: { id: "desc" },
+    select: { id: true, token: true }
+  });
+  if (same) {
+    const url = receiptUrl(same.token, opts.base);
+    if (!url) throw new Error("PORTAL_URL is not set");
+    return { id: same.id, url, reused: true };
+  }
+  if (opts.preview) {
+    const url = receiptUrl("PREVIEW-NOTHING-IS-SAVED", opts.base);
+    if (!url) throw new Error("PORTAL_URL is not set");
+    return { id: null, url, reused: false };
+  }
+
+  const token = randomBytes(32).toString("base64url");
+  const url = receiptUrl(token, opts.base);
+  if (!url) throw new Error("PORTAL_URL is not set");
+  const created = await prisma.declarationReceipt.create({
+    data: {
+      token,
+      declarationId: d.id,
+      civilId,
+      // The page words the receipt as new or updated: updated when the declaration was edited after it was created.
+      kind: d.updatedAt.getTime() - d.createdAt.getTime() > 5000 ? "UPDATED" : "CREATED",
+      snapshot: snapshot as unknown as Prisma.InputJsonValue,
+      contentHash,
+      status: "SENT",
+      sentAt: new Date(now),
+      sendAfter: new Date(now),
+      lastError: "sent by hand (npm run notify)",
+      expiresAt: new Date(now + positiveNumber(process.env.RECEIPT_LINK_DAYS, 180) * 86_400_000)
+    },
+    select: { id: true }
+  });
+  // Best effort: a failure here only means the PDF is made on the first download instead.
+  await ensurePdf(created.id).catch((e: Error) => console.warn(`  (PDF for receipt ${created.id} not made yet, it is made on first download: ${e.message.split("\n")[0].slice(0, 160)})`));
+  return { id: created.id, url, reused: false };
 }
 
 // ---------------------------------------------------------------- PDF

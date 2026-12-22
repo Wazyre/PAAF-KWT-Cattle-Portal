@@ -1457,6 +1457,13 @@ async function section5(): Promise<void> {
       eq((await run(["--template", "confirmed", ID, "--link", "--dry-run"], { env: { ENTRY_LINK_SECRET: "" } })).code, 1, "no secret");
       eq((await run(["--template", "confirmed", ID, "--link", "--dry-run"], { env: { PORTAL_URL: "" } })).code, 1, "no address");
     });
+    await test(5, "--receipt is refused for other messages, with --link/--no-link/--no-button, without a portal address, and over http on production", async () => {
+      eq((await run(["--template", "register", "--deadline", "10", ID, "--receipt", "--dry-run"])).code, 1, "other template");
+      eq((await run(["--template", "confirmed", ID, "--receipt", "--link", "--dry-run"])).code, 1, "with --link");
+      eq((await run(["--template", "confirmed", ID, "--receipt", "--no-button", "--dry-run"])).code, 1, "with --no-button");
+      eq((await run(["--template", "confirmed", ID, "--receipt", "--dry-run"], { env: { PORTAL_URL: "" } })).code, 1, "no address");
+      eq((await run(["--template", "confirmed", ID, "--receipt", "--prod", "--base", "http://portal.example:3000"])).code, 1, "http on production");
+    });
     await test(5, "--no-link keeps the button with an empty url; --no-button sends none; two of them together -> exit 1", async () => {
       eq(firstMessage((await run(["--template", "confirmed", ID, "--no-link", "--dry-run"])).out).actionButtonRequestList[0].actionUrl, "", "--no-link");
       eq(firstMessage((await run(["--template", "confirmed", ID, "--no-button", "--dry-run"])).out).actionButtonRequestList, [], "--no-button");

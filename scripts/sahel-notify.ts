@@ -3,7 +3,7 @@
 import "dotenv/config";
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { entryLinkSecret, entryLinkUrl } from "../src/lib/entry-link";
-import { SAHEL_SUCCESS_CODE, SERVICE_ACTION_URL, TEMPLATE_IDS, buildPayload, sahelUrl, type Button, describeTemplate, missingParams, sendNotification, type SahelParams, type TemplateId } from "../src/lib/sahel";
+import { SAHEL_SUCCESS_CODE, SERVICE_ACTION_URL, TEMPLATE_IDS, buildPayload, sahelUrl, withReceiptLink, type Button, describeTemplate, missingParams, sendNotification, type SahelParams, type TemplateId } from "../src/lib/sahel";
 
 const TEST_URL = sahelUrl("test");
 const PROD_URL = sahelUrl("prod");
@@ -31,6 +31,9 @@ Options:
   --link              the button opens the portal through a signed sign-in link instead (needs ENTRY_LINK_SECRET and --base or PORTAL_URL)
   --no-link           send a link button with an EMPTY actionUrl (the button stays, it opens nothing); needs no secret or address
   --no-button         send without any button (empty actionButtonRequestList)
+  --receipt           only for "confirmed": attach a receipt page and PDF of the person's LATEST declaration, the same way the automatic confirmation does
+                      (needs PORTAL_URL or --base, https for --prod; people without a declaration are skipped; button type: SAHEL_RECEIPT_BUTTON, default link;
+                      can not be combined with --link, --no-link or --no-button)
   --base <address>    the portal address used in the link (default: PORTAL_URL in .env), e.g. https://selfdeclaration.paaf.gov.kw
   --dry-run           show what would be sent (first message in full) and send nothing
   --prod --yes        send through the production Sahel service (without --yes it only previews)
@@ -94,6 +97,9 @@ if (missing.length) fail(`The "${template}" message needs ${missing.map((m) => "
 // Links are only needed when the message has a signed-link button.
 const linkMode = flag("--no-button") ? "none" : flag("--no-link") ? "empty" : flag("--link") ? "signed" : "service";
 if (["--link", "--no-link", "--no-button"].filter(flag).length > 1) fail("Use only one of --link, --no-link and --no-button.");
+const receiptMode = flag("--receipt");
+if (receiptMode && template !== "confirmed") fail("--receipt is only for the \"confirmed\" message.");
+if (receiptMode && ["--link", "--no-link", "--no-button"].some(flag)) fail("--receipt can not be combined with --link, --no-link or --no-button: it decides the button itself.");
 const secret = entryLinkSecret();
 const base = option("--base") || process.env.PORTAL_URL?.trim();
 if (linkMode === "signed") {
@@ -155,6 +161,30 @@ function record(mode: string, civilId: string, status: string, detail: string) {
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// ---- --receipt: the message carries a receipt page (and PDF) of the person's latest declaration
+type Receipts = typeof import("../src/lib/receipts");
+let receipts: Receipts | undefined;
+const receiptBase = option("--base") || process.env.PORTAL_URL?.trim() || "";
+if (receiptMode) {
+  if (!receiptBase) fail("--receipt needs the portal address: pass --base https://<portal address> or set PORTAL_URL in .env.");
+  if (prod && !/^https:\/\//i.test(receiptBase)) fail(`--receipt on the production service needs an https portal address, not "${receiptBase}" (Sahel shows only https links).`);
+}
+
+/** The message for one person, with a receipt when --receipt is on; null when they have no declaration to send. */
+async function messageFor(civilId: string, preview: boolean): Promise<{ payload: ReturnType<typeof buildPayload>; note: string } | null> {
+  if (!receiptMode) return { payload: buildPayload(chosen, civilId, buttonFor(civilId), params), note: "" };
+  receipts ??= await import("../src/lib/receipts");
+  const issued = await receipts.issueManualReceipt(civilId, { base: receiptBase, preview });
+  if (!issued) return null;
+  const kind = receipts.receiptButton();
+  const button: Button | null = kind === "none" ? null : { type: kind, url: issued.url };
+  const payload = buildPayload(chosen, civilId, button, params);
+  return {
+    payload: kind === "download" ? payload : withReceiptLink(payload, issued.url),
+    note: `receipt ${issued.id ?? "(preview)"}${issued.reused ? " (unchanged since the last one)" : ""} button=${kind}`
+  };
+}
+
 // ----------------------------------------------------------------------- main
 async function main() {
 
@@ -175,30 +205,52 @@ async function main() {
     process.exit(0);
   }
 
-  const sample = buildPayload(chosen, everyone[0], buttonFor(everyone[0]), params);
+  let sampleId = everyone[0];
+  let sample: ReturnType<typeof buildPayload> | undefined;
+  if (receiptMode) {
+    // The preview writes nothing; it shows the first person who has a declaration.
+    for (const id of everyone) {
+      const m = await messageFor(id, true);
+      if (m) {
+        sampleId = id;
+        sample = m.payload;
+        break;
+      }
+    }
+    if (!sample) fail("None of these people has a declaration yet, so there is no receipt to attach.");
+  } else {
+    sample = (await messageFor(everyone[0], true))!.payload;
+  }
   console.log(`${live ? "Sending" : "Preview of"} "${chosen}" to ${everyone.length} ${everyone.length === 1 ? "person" : "people"} through the ${mode.toUpperCase()} Sahel service:\n  ${url}`);
 
   if (!live) {
-    console.log(`\nFirst message (${everyone[0]}):\n${JSON.stringify(sample, null, 2)}`);
+    console.log(`\nFirst message (${sampleId}):\n${JSON.stringify(sample, null, 2)}`);
     console.log(prod && !flag("--dry-run") ? "\nNothing was sent. Add --yes to send this through the PRODUCTION service." : "\nNothing was sent (dry run).");
     process.exit(0);
   }
 
   let ok = 0;
   let failed = 0;
+  let skipped = 0;
   let streak = 0;
   for (const civilId of everyone) {
-    const payload = buildPayload(chosen, civilId, buttonFor(civilId), params);
+    const message = await messageFor(civilId, false);
+    if (!message) {
+      skipped++;
+      console.log(`  skipped ${civilId}  no declaration yet, so there is nothing to attach (not logged: run again once they have one)`);
+      continue;
+    }
+    const { payload, note } = message;
     const result = await sendNotification(url, payload, process.env.SAHEL_AUTH_HEADER);
     if (result.ok) {
       ok++;
       streak = 0;
-      record(mode, civilId, "ok", `HTTP ${result.status} ${result.detail}`);
+      record(mode, civilId, "ok", `${note ? note + " " : ""}HTTP ${result.status} ${result.detail}`);
       console.log(`  sent    ${civilId}  HTTP ${result.status}  ${result.detail.slice(0, 80)}`);
     } else {
       failed++;
       streak++;
-      record(mode, civilId, "failed", `HTTP ${result.status} ${result.detail}`);
+      record(mode, civilId, "failed", `${note ? note + " " : ""}HTTP ${result.status} ${result.detail}`);
       console.error(`  FAILED  ${civilId}  ${result.status ? `HTTP ${result.status} ` : ""}${result.detail.slice(0, 120)}`);
       if (streak >= 5) {
         console.error("\nStopping: 5 failures in a row. Fix the problem above and run again (people already sent to are skipped).");
@@ -208,11 +260,15 @@ async function main() {
     if (delay) await sleep(delay);
   }
 
-  console.log(`\nDone: ${ok} sent, ${failed} failed. Log: ${SENT_LOG}`);
+  console.log(`\nDone: ${ok} sent, ${failed} failed${skipped ? `, ${skipped} skipped (no declaration)` : ""}. Log: ${SENT_LOG}`);
   process.exitCode = failed ? 1 : 0;
 }
 
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+main()
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    if (receipts) await (await import("../src/lib/prisma")).prisma.$disconnect();
+  });
