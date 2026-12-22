@@ -20,11 +20,11 @@ const CANDIDATES = [
   "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
 ];
 
-/** The browser used for printing: PDF_BROWSER from .env, else the first Edge / Chrome found. */
-export function findBrowser(): string | null {
+/** Browsers to try, best first: PDF_BROWSER from .env alone when it is set, else every Edge / Chrome found. */
+export function findBrowsers(): string[] {
   const chosen = process.env.PDF_BROWSER?.trim();
-  if (chosen) return existsSync(chosen) ? chosen : null;
-  return CANDIDATES.find((p) => existsSync(p)) ?? null;
+  if (chosen) return existsSync(chosen) ? [chosen] : [];
+  return CANDIDATES.filter((p) => existsSync(p));
 }
 
 /** Where the portal can be reached from this computer (the browser loads the receipt page from here). */
@@ -32,39 +32,76 @@ export function renderBaseUrl(): string {
   return (process.env.RECEIPT_RENDER_URL?.trim() || `http://127.0.0.1:${process.env.PORT || "3000"}`).replace(/\/+$/, "");
 }
 
-/** Prints `url` to a PDF and returns its bytes. Throws with a readable message when the browser is missing or fails. */
+interface RunFailure extends Error {
+  code?: number | string;
+  signal?: string;
+  killed?: boolean;
+}
+
+// What went wrong, in a line: exit code, whether it timed out, and the end of what the browser printed.
+function explain(e: RunFailure, stdout: string, stderr: string): string {
+  const said = `${stderr}\n${stdout}`.trim().split(/\r?\n/).filter(Boolean).slice(-4).join(" | ").slice(-350);
+  return `${e.killed ? "timed out" : `exit ${e.code ?? e.signal ?? "?"}`}${said ? `: ${said}` : e.killed ? "" : ` (${e.message.split("\n")[0].slice(0, 120)})`}`;
+}
+
+function run(browser: string, headless: string, dir: string, url: string): Promise<Buffer> {
+  const out = path.join(dir, "receipt.pdf");
+  return new Promise<Buffer>((resolve, reject) => {
+    execFile(
+      browser,
+      [
+        headless,
+        "--disable-gpu",
+        "--no-sandbox", // the service may run as SYSTEM, where the browser's sandbox cannot start; it only ever opens our own page
+        "--no-first-run",
+        "--disable-extensions",
+        `--user-data-dir=${path.join(dir, "profile")}`,
+        "--no-pdf-header-footer",
+        "--run-all-compositor-stages-before-draw",
+        "--virtual-time-budget=15000", // gives the page's font time to load before printing
+        `--print-to-pdf=${out}`,
+        url
+      ],
+      { timeout: 45_000, windowsHide: true },
+      (error, stdout, stderr) => {
+        if (error) return reject(new Error(explain(error as RunFailure, String(stdout), String(stderr))));
+        readFile(out).then(
+          (pdf) => (pdf.length < 1000 || pdf.subarray(0, 4).toString("latin1") !== "%PDF" ? reject(new Error("it wrote no valid PDF")) : resolve(pdf)),
+          () => reject(new Error("it exited normally but wrote no file"))
+        );
+      }
+    );
+  });
+}
+
+/**
+ * Prints `url` to a PDF and returns its bytes. Every installed browser is tried, each in the new and then the old headless
+ * mode; when all fail the error lists what each one said. The page is fetched first, so a portal that is not answering
+ * gives an error instead of a PDF of the browser's "can't reach this page" screen.
+ */
 export async function renderPdf(url: string): Promise<Buffer> {
-  const browser = findBrowser();
-  if (!browser) {
+  const browsers = findBrowsers();
+  if (browsers.length === 0) {
     throw new Error("No browser found to make the PDF: install Microsoft Edge or Google Chrome, or set PDF_BROWSER in .env to its full path.");
   }
-  const dir = await mkdtemp(path.join(os.tmpdir(), "receipt-pdf-"));
-  const out = path.join(dir, "receipt.pdf");
-  try {
-    await new Promise<void>((resolve, reject) => {
-      execFile(
-        browser,
-        [
-          "--headless=new",
-          "--disable-gpu",
-          "--no-sandbox", // the service may run as SYSTEM, where the browser's sandbox cannot start; it only ever opens our own page
-          "--no-first-run",
-          "--disable-extensions",
-          `--user-data-dir=${path.join(dir, "profile")}`,
-          "--no-pdf-header-footer",
-          "--run-all-compositor-stages-before-draw",
-          "--virtual-time-budget=15000", // gives the page's font time to load before printing
-          `--print-to-pdf=${out}`,
-          url
-        ],
-        { timeout: 60_000, windowsHide: true },
-        (error, _stdout, stderr) => (error ? reject(new Error(`${path.basename(browser)} failed: ${error.message} ${stderr}`.slice(0, 400))) : resolve())
-      );
-    });
-    const pdf = await readFile(out);
-    if (pdf.length < 1000 || pdf.subarray(0, 4).toString("latin1") !== "%PDF") throw new Error("The browser did not produce a valid PDF.");
-    return pdf;
-  } finally {
-    await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+  const page = await fetch(url, { signal: AbortSignal.timeout(15_000) }).catch((e: Error) => {
+    throw new Error(`the receipt page ${url} cannot be reached from this computer (${e.message}); set RECEIPT_RENDER_URL or PORT if the portal is not on port 3000`);
+  });
+  if (!page.ok) throw new Error(`the receipt page ${url} answered HTTP ${page.status}`);
+  await page.arrayBuffer();
+
+  const failures: string[] = [];
+  for (const browser of browsers) {
+    for (const headless of ["--headless=new", "--headless=old"]) {
+      const dir = await mkdtemp(path.join(os.tmpdir(), "receipt-pdf-"));
+      try {
+        return await run(browser, headless, dir, url);
+      } catch (e) {
+        failures.push(`${path.basename(browser)} ${headless.slice(11)}: ${(e as Error).message}`);
+      } finally {
+        await rm(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 200 }).catch(() => {});
+      }
+    }
   }
+  throw new Error(`PDF could not be made (running as ${os.userInfo().username}). ${failures.join(" || ")}`);
 }

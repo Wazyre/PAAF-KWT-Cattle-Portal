@@ -16,7 +16,7 @@ import { appendFileSync, mkdirSync } from "node:fs";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { normalizeBase } from "./entry-link";
-import { buildPayload, sahelUrl, sendNotification } from "./sahel";
+import { buildPayload, sahelUrl, sendNotification, withReceiptLink } from "./sahel";
 import { renderBaseUrl, renderPdf } from "./receipt-pdf";
 
 export type AutoConfirmMode = "off" | "test" | "prod";
@@ -204,15 +204,12 @@ async function deliver(id: number, mode: "test" | "prod"): Promise<"sent" | "fai
   const r = await prisma.declarationReceipt.findUnique({ where: { id }, select: { token: true, civilId: true, attempts: true } });
   if (!r) return "failed";
 
-  try {
-    await ensurePdf(id);
-  } catch (e) {
-    console.warn(`[receipts] PDF for receipt ${id} not made yet (it will be made on first download): ${(e as Error).message}`);
-  }
+  // Made alongside the sending, not before it: a slow or failing browser must never hold the confirmation back.
+  ensurePdf(id).catch((e: Error) => console.warn(`[receipts] PDF for receipt ${id} not made yet (it is tried again on first download): ${e.message}`));
 
   const link = receiptUrl(r.token);
   const result = link
-    ? await sendNotification(sahelUrl(mode), buildPayload("confirmed", r.civilId, { type: "link", url: link }, {}), process.env.SAHEL_AUTH_HEADER)
+    ? await sendNotification(sahelUrl(mode), withReceiptLink(buildPayload("confirmed", r.civilId, { type: "link", url: link }, {}), link), process.env.SAHEL_AUTH_HEADER)
     : { ok: false, status: 0, detail: "PORTAL_URL is not set" };
 
   if (result.ok) {
@@ -236,12 +233,23 @@ async function deliver(id: number, mode: "test" | "prod"): Promise<"sent" | "fai
   return giveUp ? "failed" : "retrying";
 }
 
+let lastHttpWarning = "";
+
 /** Sends every receipt that is due. Safe to run from several places at once: each receipt is claimed before it is handled. */
 export async function processReceipts(): Promise<RunSummary> {
   const summary: RunSummary = { sent: 0, failed: 0, retrying: 0 };
   const mode = autoConfirmMode();
   if (mode === "off") return { ...summary, skipped: "SAHEL_AUTO_CONFIRM is off" };
-  if (!process.env.PORTAL_URL?.trim()) return { ...summary, skipped: "PORTAL_URL is not set" };
+  const portal = process.env.PORTAL_URL?.trim();
+  if (!portal) return { ...summary, skipped: "PORTAL_URL is not set" };
+  // The receipt holds the farmer's name, civil ID, phone and coordinates: on the production service it may only travel over https.
+  // (Sahel also tends not to show a button that opens a plain http address.)
+  if (mode === "prod" && !normalizeBase(portal).startsWith("https://")) {
+    const message = `PORTAL_URL is ${portal}: receipt links must be https:// addresses (for example https://selfdeclaration.paaf.gov.kw), so nothing is sent.`;
+    if (lastHttpWarning !== message) console.error(`[receipts] ${message}`);
+    lastHttpWarning = message;
+    return { ...summary, skipped: message };
+  }
 
   const now = new Date();
   const due = await prisma.declarationReceipt.findMany({

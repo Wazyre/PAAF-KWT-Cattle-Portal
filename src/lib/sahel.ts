@@ -231,6 +231,18 @@ ${UPDATE_NOTE_AR}` : ""),
   };
 }
 
+/**
+ * Adds the receipt link to the message's data table as well as to its button: Sahel may not display an external-link button,
+ * and the table row is always shown. Only the automatic confirmation uses it.
+ */
+export function withReceiptLink<T extends ReturnType<typeof buildPayload>>(payload: T, link: string): T {
+  return {
+    ...payload,
+    dataTableAr: { ...payload.dataTableAr, "رابط الإقرار (PDF)": link },
+    dataTableEn: { ...payload.dataTableEn, "Declaration Receipt (PDF)": link }
+  };
+}
+
 export interface SendResult {
   ok: boolean;
   status: number;
