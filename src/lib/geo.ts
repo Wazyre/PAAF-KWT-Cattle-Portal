@@ -134,6 +134,19 @@ export async function resolveLocation(input: string): Promise<LatLng | null> {
   return expanded ? parseLatLng(expanded) : null;
 }
 
+/**
+ * What to keep in `locationLink` when the coordinates arrive separately: the text itself if it is useful (a web link, such as a map link,
+ * or text that carries coordinates), otherwise the coordinates written out. Meaningless text such as "hello" is not stored.
+ */
+export function usefulLocationLink(link: string, lat: number, lng: number): string {
+  const text = link.trim();
+  if (/^https?:\/\/\S+$/i.test(text) || parseLatLng(text)) return text;
+  // A shared location often arrives as "Dropped pin https://maps.app.goo.gl/...": keep the link, drop the words around it.
+  const embedded = /https?:\/\/\S+/i.exec(text);
+  if (embedded) return embedded[0];
+  return `${lat.toFixed(6)}, ${lng.toFixed(6)}`;
+}
+
 const EARTH_RADIUS_M = 6371000;
 
 /** Great-circle distance between two points, in meters. */

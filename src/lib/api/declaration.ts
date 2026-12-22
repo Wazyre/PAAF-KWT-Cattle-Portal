@@ -8,7 +8,7 @@ import { resolveIdentity, type ResolvedIdentity } from "../identity";
 import { AUDIT_STARTED_ERROR, isDeclarationLocked, isFeatureAllowed, REGISTRATION_CLOSED_ERROR, UPDATES_CLOSED_ERROR } from "../access";
 import { isValidKuwaitMobile, normalizeKuwaitMobile, KUWAIT_MOBILE_ERROR, SAME_MOBILE_ERROR } from "../phone";
 import { ANIMAL_TYPES, GATHERING_POINTS, MIN_SITE_DISTANCE_METERS, animalTypeLabel } from "../constants";
-import { distanceMeters, resolveLocation } from "../geo";
+import { distanceMeters, resolveLocation, usefulLocationLink } from "../geo";
 import { isLowHeadCount, totalHeads } from "../heads";
 import { diffDeclarations } from "../revision-diff";
 import { parseWholeNumber, toAsciiDigits } from "../digits";
@@ -348,7 +348,8 @@ export async function parseDeclaration(body: unknown): Promise<DeclarationData> 
           gatheringPoint: gatheringPoint as GatheringPoint,
           latitude,
           longitude,
-          locationLink: link,
+          // With coordinates sent separately the link is not used to find the site, so keep it only if it is useful (a web link or coordinates).
+          locationLink: resolveFromLink || !link ? link : usefulLocationLink(link, latitude, longitude),
           chippedCount: chipped ?? 0,
           males: males ?? 0,
           females,
