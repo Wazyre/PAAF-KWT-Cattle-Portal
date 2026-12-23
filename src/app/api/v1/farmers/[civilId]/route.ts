@@ -15,6 +15,8 @@ export const GET = withApi<{ civilId: string }>(async (_req, params) => {
     {
       civilId: identity.civilId,
       name: identity.name || null,
+      // True when the first declaration must carry "name": ask the farmer for it (PUT refuses with 422 NAME_REQUIRED otherwise).
+      nameRequired: !d && !identity.name,
       mode: status.mode,
       allowed: status.allowed,
       blockedReason: status.blockedReason,

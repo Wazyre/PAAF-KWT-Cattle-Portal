@@ -51,7 +51,7 @@ same rules, keeps the previous version of a declaration when it is edited, and r
   replace **any** farmer's declaration. Keep the key on your server, never in a browser or mobile app, and do not enable CORS for it.
 - **PUT replaces the whole declaration**, it does not merge. Send every animal type and location the farmer should end up with.
   The previous version is kept in the declaration history. Sending exactly what is stored changes nothing (\`result: UNCHANGED\`).
-- **The farmer's name** comes from the farmer list. A farmer loaded with only a civil ID has no name yet (\`name\` is \`null\` in \`GET /farmers/{civilId}\`): send \`name\` with the first declaration and it is stored. A name sent for a farmer who already has one is ignored. A civil ID that is not on the list gets 404 \`NOT_REGISTERED\`.
+- **The farmer's name** comes from PACI: send it as \`name\` with every declaration. It replaces the stored name (also when nothing else changed). Without it the stored name is kept; when none is stored (\`nameRequired: true\` in \`GET /farmers/{civilId}\`) the first declaration is refused. A civil ID that is not on the list gets 404 \`NOT_REGISTERED\`.
 - **Concurrency.** Every declaration has an \`ETag\`. Send \`If-None-Match: *\` to allow only a first submission, or \`If-Match: <ETag>\`
   to allow an update only if nobody changed it since you loaded it. Both are optional; failure is 412.
 - **Errors** are always \`{ "error": { "code", "message", "messageAr", "details" } }\`. \`code\` is stable, \`message\` is English for developers, and
@@ -73,7 +73,8 @@ same rules, keeps the previous version of a declaration when it is edited, and r
 
 Validation codes in \`details[].code\`: MOBILE_REQUIRED, INVALID_MOBILE, SAME_MOBILE, ANIMAL_GROUPS_REQUIRED, INVALID_ANIMAL_TYPE, DUPLICATE_ANIMAL_TYPE,
 LOCATIONS_REQUIRED, TOO_MANY_LOCATIONS, INVALID_LOCATION, INVALID_GATHERING_POINT, LOCATION_LINK_REQUIRED, LOCATION_UNRESOLVED,
-INVALID_COORDINATES, INVALID_COUNT, COUNT_MISMATCH, LOCATIONS_TOO_CLOSE, LEGAL_ACCEPTANCE_REQUIRED.
+INVALID_COORDINATES, INVALID_COUNT, COUNT_MISMATCH, LOCATIONS_TOO_CLOSE, LEGAL_ACCEPTANCE_REQUIRED, INVALID_NAME.
+A first declaration without a name for a farmer who has none gets 422 \`NAME_REQUIRED\`.
 `.trim();
 
 export function openApiSpec() {
@@ -112,6 +113,7 @@ export function openApiSpec() {
               content: jsonBody(ref("FarmerStatus"), {
                 civilId: "290000000000",
                 name: "اسم المربي",
+                nameRequired: false,
                 mode: "NEW",
                 allowed: true,
                 blockedReason: null,
@@ -364,7 +366,7 @@ export function openApiSpec() {
           properties: {
             mobile: { type: "string", pattern: KUWAIT_MOBILE_RE.source, example: "99123456", description: "The farmer's phone: 8 digits starting with 2, 5, 6 or 9 (a 965 / 00965 prefix is accepted)." },
             mobile2: { type: "string", nullable: true, pattern: KUWAIT_MOBILE_RE.source, description: "Optional second phone. Must differ from `mobile` (else 422 SAME_MOBILE)." },
-            name: { type: "string", maxLength: 200, description: "The farmer's full name. Required for a first declaration when the farmer was loaded without a name; stored and used from then on." },
+            name: { type: "string", maxLength: 200, description: "The farmer's full name from PACI. Replaces the stored name; required when none is stored." },
             animalGroups: { type: "array", minItems: 1, maxItems: animalTypes.length, items: ref("AnimalGroupInput"), description: "Only the animal types the farmer has; at most one group per type." },
             legal: { ...ref("LegalAcceptance"), description: "Required for a first declaration." }
           }
@@ -394,10 +396,11 @@ export function openApiSpec() {
         },
         FarmerStatus: {
           type: "object",
-          required: ["civilId", "name", "mode", "allowed", "blockedReason", "transactionId", "createdAt", "updatedAt", "legal"],
+          required: ["civilId", "name", "nameRequired", "mode", "allowed", "blockedReason", "transactionId", "createdAt", "updatedAt", "legal"],
           properties: {
             civilId: { type: "string" },
             name: { type: "string", nullable: true, description: "Null when the farmer was loaded without a name and has not declared yet." },
+            nameRequired: { type: "boolean", description: "True when nothing is stored, so the first declaration is refused without `name`." },
             mode: { type: "string", enum: ["NEW", "UPDATE"], description: "`NEW`: no declaration yet. `UPDATE`: one exists." },
             allowed: { type: "boolean", description: "False when the registration (NEW) or update (UPDATE) switch is closed for this farmer." },
             blockedReason: { type: "string", nullable: true, enum: ["REGISTRATION_CLOSED", "UPDATES_CLOSED", "AUDIT_STARTED", null] },

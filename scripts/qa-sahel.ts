@@ -675,6 +675,7 @@ async function section4(): Promise<void> {
   // ---- 4.3 name
   await test(4, "Nameless farmer: no name -> 422 NAME_REQUIRED; blank, too long or not text -> INVALID_NAME; a good name is stored", async () => {
     const id = await farmer({ name: null });
+    eq(success(await getStatus(id)).nameRequired, true, "nameRequired before a name is stored");
     failure(await put(id, neu()), 422, "NAME_REQUIRED");
     failure(await put(id, neu({ name: "" })), 422, "NAME_REQUIRED");
     invalid(await put(id, neu({ name: "   " })), "INVALID_NAME", "name");
@@ -684,12 +685,21 @@ async function section4(): Promise<void> {
     const b = success(await put(id, neu({ name: "  QA   Nameless  Farmer " })), 201);
     eq(b.declaration.name, "QA Nameless Farmer", "name is trimmed and spaces collapsed");
     eq((await prisma.citizen.findUnique({ where: { civilId: id } }))!.name, "QA Nameless Farmer", "the farmer list now has the name");
+    eq(success(await getStatus(id)).nameRequired, false, "nameRequired once a name is stored");
   });
-  await test(4, "A name sent for a farmer who already has one is ignored", async () => {
+  await test(4, "A name sent for a farmer who already has one replaces it, on the declaration and the farmer list", async () => {
     const id = await farmer({ name: "Original Name" });
-    const b = success(await put(id, neu({ name: "Someone Else" })), 201);
-    eq(b.declaration.name, "Original Name", "declaration name");
-    eq((await prisma.citizen.findUnique({ where: { civilId: id } }))!.name, "Original Name", "farmer list name");
+    const listName = async () => (await prisma.citizen.findUnique({ where: { civilId: id } }))!.name;
+    const b = success(await put(id, neu({ name: "Paci Name" })), 201);
+    eq(b.declaration.name, "Paci Name", "declaration name");
+    eq(await listName(), "Paci Name", "farmer list name");
+    // a change of name alone is still stored
+    success(await put(id, upd({ name: "Newer Name" })));
+    eq(success(await getDecl(id)).name, "Newer Name", "name after a name-only change");
+    eq(await listName(), "Newer Name", "farmer list name after a name-only change");
+    // without a name the stored one is kept
+    success(await put(id, upd()));
+    eq(success(await getDecl(id)).name, "Newer Name", "stored name is kept");
   });
 
   // ---- 4.4 phone numbers (chained updates on one farmer)

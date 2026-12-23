@@ -53,7 +53,7 @@ export interface GroupData {
 }
 
 export interface DeclarationData {
-  /** The farmer's full name, if the request carries one (Sahel sends it for farmers loaded with a civil ID only). */
+  /** The farmer's full name, if the request carries one (Sahel sends the name it gets from PACI). */
   name: string | null;
   mobile: string;
   mobile2: string | null;
@@ -228,7 +228,7 @@ export async function parseDeclaration(body: unknown): Promise<DeclarationData> 
   const issues: ApiIssue[] = [];
   const bad = (path: string, code: string, message: string) => issues.push({ path, code, message });
 
-  // the farmer's name (optional: it is needed only when the farmer list has none for this civil ID)
+  // the farmer's name (optional: required only when nothing is stored for this civil ID)
   let name: string | null = null;
   if (body.name !== undefined && body.name !== null && body.name !== "") {
     if (typeof body.name !== "string" || !body.name.trim() || body.name.length > MAX_NAME_LENGTH) {
@@ -487,8 +487,8 @@ async function saveOnce({ identity, data, client, mode, ifMatch, ifNoneMatch }: 
       }
     }
 
-    // A farmer loaded with only a civil ID has no name until now: the declaration's own name is used and kept on the farmer list.
-    const name = existing?.name || identity.name || data.name;
+    // Sahel takes the name from PACI, so a name in the request replaces the stored one. Without it the stored name is kept.
+    const name = data.name || existing?.name || identity.name;
     if (!name) {
       throw new ApiFailure(
         422,
@@ -509,6 +509,7 @@ async function saveOnce({ identity, data, client, mode, ifMatch, ifNoneMatch }: 
     } else if (contentKey(data) === contentKey({ mobile: existing.mobile, mobile2: existing.mobile2, groups: rowGroups(existing) })) {
       kind = "UNCHANGED";
       id = existing.id;
+      if (name !== existing.name) await tx.declaration.update({ where: { id }, data: { name } });
     } else {
       // The audit may have started after the request was checked: its results belong to the sites as they are now.
       if (await isDeclarationLocked(civilId, tx)) {
@@ -540,13 +541,14 @@ async function saveOnce({ identity, data, client, mode, ifMatch, ifNoneMatch }: 
       await tx.animalGroup.deleteMany({ where: { declarationId: existing.id } });
       await tx.declaration.update({
         where: { id: existing.id },
-        data: { mobile: data.mobile, mobile2: data.mobile2, lowHeadCount, animalGroups: { create: groupsCreate } }
+        data: { name, mobile: data.mobile, mobile2: data.mobile2, lowHeadCount, animalGroups: { create: groupsCreate } }
       });
       kind = "UPDATED";
       id = existing.id;
     }
 
-    await tx.citizen.updateMany({ where: { civilId, name: null }, data: { name } });
+    // The farmer list follows a sent name; a stored one only fills a blank.
+    await tx.citizen.updateMany({ where: data.name ? { civilId } : { civilId, name: null }, data: { name } });
 
     // Keep the proof of acceptance (once per version).
     if (data.legalVersion !== null) {
