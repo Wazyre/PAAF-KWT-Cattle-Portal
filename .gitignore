@@ -9,3 +9,8 @@ exports
 next-env.d.ts.bak
 logs
 backups
+
+# private keys never go into git
+*.key
+*.pfx
+*.p12
